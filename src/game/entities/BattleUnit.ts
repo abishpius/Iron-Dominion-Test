@@ -1,0 +1,48 @@
+import { UnitRole, VeterancyRank, WeaponType } from '../../data/types';
+import { LayeredUnitRig } from '../animations/SpriteRenderer';
+
+export interface BattleUnit {
+  id: string;
+  name: string;
+  unitId: string;
+  stackId?: string;
+  side: 'ally' | 'enemy';
+  isHero: boolean;
+  isChampion: boolean;
+  x: number;
+  y: number;
+  homeX: number;
+  homeY: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  armor: number;
+  attackSpeed: number;
+  moveSpeed: number;
+  range: number;
+  critChance: number;
+  blockChance: number;
+  dodgeChance: number;
+  morale: number;
+  armorPen: number;
+  isRanged: boolean;
+  isMounted: boolean;
+  hasShield: boolean;
+  weaponType: WeaponType;
+  role: UnitRole;
+  rank: VeterancyRank;
+  facingRight: boolean;
+  attackCooldown: number;
+  attackAnimTimer: number;
+  hitFlashTimer: number;
+  poisonTimer: number;
+  poisonDps: number;
+  burnTimer: number;
+  burnDps: number;
+  slowTimer: number;
+  stunTimer: number;
+  bleedTimer: number;
+  dead: boolean;
+  rig: LayeredUnitRig;
+  bossPhase2Triggered?: boolean;
+}

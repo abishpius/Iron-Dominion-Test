@@ -1,0 +1,6 @@
+{
+  "name": "Iron & Dominion",
+  "description": "An open-world medieval action RPG and army conquest game featuring six civilizations, real-time Phaser 3 battles, deep character progression, army recruitment, quests, blacksmithing, and territorial conquest.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

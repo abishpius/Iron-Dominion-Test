@@ -1,0 +1,60 @@
+# Iron & Dominion
+
+An open-world medieval action RPG and army conquest game inspired by classic Flash strategy RPGs, built with **React**, **TypeScript**, **Phaser 3**, **Vite**, **IndexedDB**, and synthesized local **Web Audio**.
+
+## Running Locally
+
+```bash
+npm install
+npm run dev
+```
+
+Build for production:
+
+```bash
+npm run build
+```
+
+Run automated system tests:
+
+```bash
+npx tsx src/tests/runTests.ts
+```
+
+## Controls (Real-Time Combat)
+
+| Input | Action |
+|---|---|
+| `WASD` / `Arrow Keys` | Move hero |
+| `Space` / Left Click | Attack (mouse-aimed for ranged weapons) |
+| `Shift` | Swap primary / secondary weapon sets |
+| `Q` (hold) | Raise shield / block |
+| `E` | Dodge roll |
+| `R` | Mount / dismount |
+| `1` – `6` | Cast assigned combat abilities |
+| `Z` / `X` | Drink Health Potion / Spirit Elixir |
+| `Escape` | Pause battle |
+
+## Architecture
+
+- **`src/data/`**: Data-driven definitions for 6 playable civilizations, 12 hero archetypes, 62 military units & 6 legendary champions, 110+ weapons/armor/mounts/accessories, 10 runes, 6 interconnected skill trees (37 skills), 44 conquerable settlements, and 18 handcrafted multi-stage faction quest chains + repeatable quest generator.
+- **`src/game/systems/`**: Pure simulation modules (`CombatSystem`, `CharacterSystem`, `ProgressionSystem`, `EquipmentSystem`, `ArmySystem`, `EconomySystem`, `LootSystem`, `QuestSystem`, `ConquestSystem`, `FactionSystem`, `WorldEventSystem`, `AlliedAI`, `EnemyAI`).
+- **`src/game/scenes/`**: Phaser 3 scenes (`WorldMapScene`, `TownScene`, `BattleScene`, `SiegeScene`, `ArenaScene`) using layered animated sprites (`SpriteRenderer.ts`), spatial hash target queries (`SpatialGrid.ts`), and object-pooled projectiles (`Projectile.ts`).
+- **`src/game/audio/SoundEngine.ts`**: Offline synthesized Web Audio FX and background ambience (no external audio required).
+- **`src/persistence/`**: IndexedDB multi-slot save/load manager with JSON export/import and `localStorage` preferences.
+- **`src/components/`**: Parchment, timber, and brass UI panels (`TitleScreen`, `CharacterCreation`, `GameHUD`, `TownPanel`, `BattleHUD`, `CharacterPanel`, `InventoryPanel`, `SkillsPanel`, `ArmyPanel`, `QuestsPanel`, `KingdomPanel`, `SettingsPanel`, `DebugSandboxPanel`, `SaveLoadModal`, `BattleResultsModal`, `EncounterModal`, `PreBattleModal`).
+
+## Damage Model
+
+```text
+Raw = (weaponDamage + attributeBonus + proficiencyBonus) * abilityMultiplier
+EffectiveArmor = defenderArmor * (1 - armorPen)
+Mitigation = EffectiveArmor / (EffectiveArmor + 100)
+Final = Raw * (1 - Mitigation) * critModifier * situationalModifier * globalMultiplier
+```
+
+Anti-cavalry spears/polearms deal +45% vs mounted targets; axes/great axes deal +22% vs shielded foes; blocking reduces incoming damage by 65%.
+
+## Debug & Sandbox Mode
+
+Enable **Debug & Sandbox Panel** in **Settings** (or launch **Battle Sandbox** straight from the Title Screen) to test gold, infinite gold, free purchases, level/stat overrides, item/rune spawning, troop recruitment, instant conquest, and 7 battle sandbox presets.

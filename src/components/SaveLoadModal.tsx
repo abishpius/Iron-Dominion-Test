@@ -1,0 +1,185 @@
+import React, { useEffect, useState } from 'react';
+import { Download, Upload, Trash2, Save, X } from 'lucide-react';
+import { GameState, SaveMeta } from '../data/types';
+import {
+  deleteSave,
+  exportSaveJson,
+  listSaves,
+  loadGame,
+  parseImportedSaveJson,
+  saveGame,
+} from '../persistence/saveDb';
+
+interface SaveLoadModalProps {
+  currentState: GameState | null;
+  onClose: () => void;
+  onLoaded: (state: GameState) => void;
+  onSaved?: (name: string) => void;
+}
+
+export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
+  currentState,
+  onClose,
+  onLoaded,
+  onSaved,
+}) => {
+  const [saves, setSaves] = useState<SaveMeta[]>([]);
+  const [saveName, setSaveName] = useState(currentState?.campaignName || 'My Campaign');
+  const [statusMsg, setStatusMsg] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  const refresh = async () => {
+    setSaves(await listSaves());
+  };
+
+  useEffect(() => {
+    refresh();
+  }, []);
+
+  const handleSaveNew = async () => {
+    if (!currentState) return;
+    const slotId = `slot_${Date.now().toString(36)}`;
+    const name = saveName.trim() || `${currentState.hero.name} (Day ${currentState.day})`;
+    await saveGame(slotId, name, currentState);
+    setStatusMsg(`Saved "${name}".`);
+    onSaved?.(name);
+    await refresh();
+  };
+
+  const handleOverwrite = async (meta: SaveMeta) => {
+    if (!currentState) return;
+    await saveGame(meta.slotId, meta.name, currentState);
+    setStatusMsg(`Overwrote "${meta.name}".`);
+    await refresh();
+  };
+
+  const handleLoad = async (slotId: string) => {
+    const data = await loadGame(slotId);
+    if (!data) {
+      setStatusMsg('Could not load save slot.');
+      return;
+    }
+    onLoaded(data);
+    onClose();
+  };
+
+  const handleDelete = async (slotId: string) => {
+    await deleteSave(slotId);
+    setConfirmDelete(null);
+    setStatusMsg('Save deleted.');
+    await refresh();
+  };
+
+  const handleExport = () => {
+    if (!currentState) return;
+    const blob = new Blob([exportSaveJson(currentState)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `iron-dominion-${currentState.hero.name.toLowerCase().replace(/\s+/g, '-')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setStatusMsg('Exported JSON save file.');
+  };
+
+  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const parsed = parseImportedSaveJson(String(reader.result || ''));
+      if (!parsed) {
+        setStatusMsg('Invalid save file.');
+        return;
+      }
+      await saveGame(`imp_${Date.now().toString(36)}`, `${parsed.hero.name} (Imported)`, parsed);
+      onLoaded(parsed);
+      onClose();
+    };
+    reader.readAsText(file);
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+      <div className="parchment-panel w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+        <div className="px-5 py-3 border-b border-[#8c704a] bg-[#e2d1a9] flex items-center justify-between">
+          <h3 className="text-xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+            Chronicle Saves
+          </h3>
+          <button onClick={onClose} className="btn-medieval p-1.5 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 overflow-y-auto space-y-4">
+          {currentState && (
+            <div className="parchment-inset p-3 flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+                className="flex-1 min-w-[160px] px-3 py-1.5 text-sm bg-[#faf3e2] border border-[#8c704a]"
+                placeholder="Save name"
+              />
+              <button onClick={handleSaveNew} className="btn-gold px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                <Save className="w-3.5 h-3.5" />
+                Save New
+              </button>
+              <button onClick={handleExport} className="btn-medieval px-3 py-1.5 text-xs flex items-center gap-1 cursor-pointer">
+                <Download className="w-3.5 h-3.5" />
+                Export
+              </button>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#4a3824]">Saved Campaigns ({saves.length})</span>
+            <label className="btn-medieval px-3 py-1 text-[11px] flex items-center gap-1 cursor-pointer">
+              <Upload className="w-3 h-3" />
+              Import JSON
+              <input type="file" accept=".json" onChange={handleImport} className="hidden" />
+            </label>
+          </div>
+
+          {statusMsg && <div className="text-xs font-semibold text-[#2e6b3f]">{statusMsg}</div>}
+
+          {saves.length === 0 ? (
+            <div className="parchment-inset p-4 text-xs text-[#695238]">No saved campaigns found yet.</div>
+          ) : (
+            <div className="space-y-2">
+              {saves.map((m) => (
+                <div key={m.slotId} className="parchment-inset p-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>{m.name}</div>
+                    <div className="font-mono text-[11px] text-[#5c462e]">
+                      {m.heroName} Lvl {m.heroLevel} · {m.settlementsOwned} holdings · {m.gold.toLocaleString()}g · Day {m.day}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button onClick={() => handleLoad(m.slotId)} className="btn-gold px-3 py-1.5 text-xs font-bold cursor-pointer">
+                      Load
+                    </button>
+                    {currentState && (
+                      <button onClick={() => handleOverwrite(m)} className="btn-medieval px-2.5 py-1.5 text-xs cursor-pointer">
+                        Overwrite
+                      </button>
+                    )}
+                    {confirmDelete === m.slotId ? (
+                      <button onClick={() => handleDelete(m.slotId)} className="btn-crimson px-2.5 py-1.5 text-xs font-bold cursor-pointer">
+                        Confirm
+                      </button>
+                    ) : (
+                      <button onClick={() => setConfirmDelete(m.slotId)} className="btn-medieval p-1.5 cursor-pointer" title="Delete save">
+                        <Trash2 className="w-3.5 h-3.5 text-[#e07d70]" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,159 @@
+import React from 'react';
+import { DifficultyMode, GamePreferences, GameState, WorldActivityMode } from '../data/types';
+
+interface SettingsPanelProps {
+  state: GameState;
+  prefs: GamePreferences;
+  onUpdatePrefs: (prefs: GamePreferences) => void;
+  onToggleDebug: (enabled: boolean) => void;
+  onSetDifficulty: (d: DifficultyMode) => void;
+  onSetWorldMode: (w: WorldActivityMode) => void;
+  onReturnToTitle: () => void;
+}
+
+export const SettingsPanel: React.FC<SettingsPanelProps> = ({
+  state,
+  prefs,
+  onUpdatePrefs,
+  onToggleDebug,
+  onSetDifficulty,
+  onSetWorldMode,
+  onReturnToTitle,
+}) => {
+  return (
+    <div className="w-full h-full overflow-y-auto p-5 bg-[#201812]">
+      <div className="parchment-panel max-w-4xl mx-auto p-6 space-y-6">
+        <div className="border-b border-[#8c704a] pb-3 flex items-center justify-between">
+          <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+            Settings &amp; Controls
+          </h2>
+          <button onClick={onReturnToTitle} className="btn-medieval px-4 py-1.5 text-xs cursor-pointer">
+            Title Screen
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {/* Audio & Effects */}
+          <div className="parchment-inset p-4 space-y-3 text-xs">
+            <h3 className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>Audio &amp; Visual Feedback</h3>
+            <div>
+              <label className="flex justify-between mb-1">
+                <span>Music Volume</span>
+                <span className="font-mono">{Math.round(prefs.musicVolume * 100)}%</span>
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={prefs.musicVolume}
+                onChange={(e) => onUpdatePrefs({ ...prefs, musicVolume: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label className="flex justify-between mb-1">
+                <span>Sound Effects Volume</span>
+                <span className="font-mono">{Math.round(prefs.sfxVolume * 100)}%</span>
+              </label>
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={prefs.sfxVolume}
+                onChange={(e) => onUpdatePrefs({ ...prefs, sfxVolume: Number(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer pt-1">
+              <input
+                type="checkbox"
+                checked={prefs.screenShake}
+                onChange={(e) => onUpdatePrefs({ ...prefs, screenShake: e.target.checked })}
+              />
+              <span>Combat Screen Shake</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prefs.damageNumbers}
+                onChange={(e) => onUpdatePrefs({ ...prefs, damageNumbers: e.target.checked })}
+              />
+              <span>Floating Damage Numbers</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={prefs.hitFlash}
+                onChange={(e) => onUpdatePrefs({ ...prefs, hitFlash: e.target.checked })}
+              />
+              <span>Impact Hit Flashes</span>
+            </label>
+          </div>
+
+          {/* Campaign Rules & Debug */}
+          <div className="parchment-inset p-4 space-y-3 text-xs">
+            <h3 className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>Campaign Rules</h3>
+            <div>
+              <label className="block mb-1 font-semibold">Difficulty</label>
+              <select
+                value={state.difficulty}
+                onChange={(e) => onSetDifficulty(e.target.value as DifficultyMode)}
+                className="w-full px-2 py-1.5 bg-[#faf3e2] border border-[#8c704a]"
+              >
+                <option value="casual">Casual</option>
+                <option value="normal">Normal</option>
+                <option value="veteran">Veteran</option>
+                <option value="warlord">Warlord</option>
+                <option value="hardcore">Hardcore</option>
+              </select>
+            </div>
+            <div>
+              <label className="block mb-1 font-semibold">World Activity</label>
+              <select
+                value={state.worldMode}
+                onChange={(e) => onSetWorldMode(e.target.value as WorldActivityMode)}
+                className="w-full px-2 py-1.5 bg-[#faf3e2] border border-[#8c704a]"
+              >
+                <option value="classic">Classic (Relaxed Conquest)</option>
+                <option value="living">Living World (Active Patrols)</option>
+                <option value="warlord">Warlord (Aggressive Factions)</option>
+              </select>
+            </div>
+
+            <div className="pt-3 border-t border-[#bfa882]">
+              <label className="flex items-center gap-2 cursor-pointer font-bold text-[#5a2f78]">
+                <input
+                  type="checkbox"
+                  checked={state.debug.enabled}
+                  onChange={(e) => onToggleDebug(e.target.checked)}
+                />
+                <span>Enable Debug &amp; Sandbox Panel</span>
+              </label>
+              <p className="text-[11px] text-[#695238] mt-1">
+                Unlocks the Debug tab for testing economy, hero builds, items, army presets, conquest, and custom sandbox battles.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Keybindings */}
+        <div className="parchment-inset p-4 space-y-2 text-xs">
+          <h3 className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>Combat Controls</h3>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+            <div><strong>WASD / Arrows:</strong> Move</div>
+            <div><strong>Space / Click:</strong> Attack</div>
+            <div><strong>Shift:</strong> Swap Weapon</div>
+            <div><strong>Q (Hold):</strong> Block</div>
+            <div><strong>E:</strong> Dodge Roll</div>
+            <div><strong>R:</strong> Mount / Dismount</div>
+            <div><strong>1–6:</strong> Abilities</div>
+            <div><strong>Z / X:</strong> HP / EN Potion</div>
+            <div><strong>Escape:</strong> Pause Battle</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

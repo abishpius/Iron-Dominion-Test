@@ -28,6 +28,7 @@ export interface BattleUnit {
   isRanged: boolean;
   isMounted: boolean;
   hasShield: boolean;
+  isTwoHanded: boolean; // wields a two-handed melee weapon
   weaponType: WeaponType;
   role: UnitRole;
   rank: VeterancyRank;

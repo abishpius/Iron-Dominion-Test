@@ -33,6 +33,7 @@ import {
 } from '../game/systems/EconomySystem';
 import { getNgPlusTroopCostMult } from '../game/systems/ConquestSystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp, UPGRADE_EFFECTS } from '../game/systems/SettlementUpgrades';
+import { needsBothHands } from '../game/systems/BlockSystem';
 import { canPostContract } from '../game/systems/QuestSystem';
 import { getRelationLabel } from '../game/systems/FactionSystem';
 
@@ -388,6 +389,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                     </div>
                     <div className="text-[11px] font-mono text-[#4f3b26] tabular-nums">
                       {it.damage ? `DMG ${it.damage} · ` : ''}
+                      {needsBothHands(it) ? 'Two-Handed · ' : ''}
                       {it.armor ? `ARM ${it.armor} · ` : ''}
                       {it.blockChance ? `BLK ${Math.round(it.blockChance * 100)}% · ` : ''}
                       {it.mountSpeed ? `SPD +${it.mountSpeed} · ` : ''}

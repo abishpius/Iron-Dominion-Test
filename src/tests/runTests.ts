@@ -23,6 +23,7 @@ import { DifficultyMode, SAVE_VERSION } from '../data/types';
 import { computeHeroStats } from '../game/systems/CharacterSystem';
 import { getActiveSkillPower } from '../game/systems/ActiveSkillPower';
 import { generateRepeatableQuest } from '../data/quests';
+import { getGuardType, isTwoHandedMelee, needsBothHands } from '../game/systems/BlockSystem';
 import { exportSaveJson, parseImportedSaveJson } from '../persistence/saveDb';
 import { createItemInstance } from '../data/items';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
@@ -399,6 +400,41 @@ test('Commander passives strengthen soldiers', () => {
   assert.equal(stats.allyArmorBonus, 12);
   assert.ok(Math.abs(stats.troopXpMult - 1.2) < 1e-9);
   assert.notEqual(newState().campaignId, newState().campaignId);
+});
+
+test('Block strength depends on the guard and on the attacking weapon', () => {
+  const blocked = (defenderGuard: 'shield' | 'twoHanded' | 'light', attackerIsTwoHanded: boolean) => calculateDamage({
+    weaponDamage: 100, attributeBonus: 0, proficiencyBonus: 0, armorPen: 0, defenderArmor: 0,
+    critChance: 0, isBlocked: true, defenderGuard, attackerIsTwoHanded,
+  }).finalDamage;
+  assert.deepEqual([blocked('shield', false), blocked('shield', true)], [35, 60]);
+  assert.deepEqual([blocked('twoHanded', false), blocked('twoHanded', true)], [50, 75]);
+  assert.deepEqual([blocked('light', false), blocked('light', true)], [65, 85]);
+  assert.equal(getGuardType(true, false), 'shield');
+  assert.equal(getGuardType(false, true), 'twoHanded');
+});
+
+test('Shields are stowed while the weapon in hand needs both hands', () => {
+  const { hero } = newState(); // sword and kite shield, with a crossbow as second weapon
+  const armed = computeHeroStats(hero);
+  assert.equal(armed.shieldActive, true);
+
+  const without = { ...hero, equipment: { ...hero.equipment, offHand: undefined } };
+  const crossbow = computeHeroStats({ ...hero, activeWeaponSet: 'secondary' });
+  assert.equal(crossbow.shieldActive, false);
+  assert.equal(crossbow.activeIsTwoHanded, false);
+  assert.deepEqual(crossbow, computeHeroStats({ ...without, activeWeaponSet: 'secondary' }));
+
+  for (const id of ['wpn_crusader_greatsword', 'wpn_greataxe_iron', 'wpn_dragon_odachi']) {
+    const primaryWeapon = createItemInstance(id);
+    const stats = computeHeroStats({ ...hero, equipment: { ...hero.equipment, primaryWeapon } });
+    assert.equal(needsBothHands(primaryWeapon), true, id);
+    assert.equal(stats.shieldActive, false, id);
+    assert.equal(stats.activeIsTwoHanded, true, id);
+    assert.ok(stats.blockChance >= 0.12 && stats.blockChance <= 0.45, id);
+    assert.deepEqual(stats, computeHeroStats({ ...without, equipment: { ...without.equipment, primaryWeapon } }));
+  }
+  for (const u of UNIT_LIST) assert.ok(!(u.hasShield && isTwoHandedMelee(u.weaponType)), `${u.id} has a shield and a two-handed weapon`);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

@@ -1,6 +1,7 @@
 import { Attributes, EquipmentItem, FactionId, HeroState, WeaponType } from '../../data/types';
 import { RUNES } from '../../data/runes';
 import { FACTIONS } from '../../data/factions';
+import { isTwoHandedMelee, needsBothHands } from './BlockSystem';
 import { diminishingReturns } from './CombatSystem';
 
 export interface DerivedHeroStats {
@@ -21,6 +22,8 @@ export interface DerivedHeroStats {
   critChance: number;
   critMultiplier: number;
   blockChance: number;
+  shieldActive: boolean; // false while a two-handed weapon keeps the shield stowed
+  activeIsTwoHanded: boolean; // wielding a two-handed melee weapon
   dodgeChance: number;
   moveSpeed: number;
   lifesteal: number;
@@ -73,12 +76,17 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
   let mountSpeed = 0;
   let mountHp = 0;
 
+  // A shield is stowed, and gives nothing, while the weapon in hand needs both hands
+  const shieldStowed = needsBothHands(getActiveWeapon(hero));
+
   // Tally all equipped items & runes
   Object.entries(hero.equipment).forEach(([slot, item]) => {
     if (!item) return;
     // Skip inactive weapon slot's runes/stats
     if (slot === 'primaryWeapon' && hero.activeWeaponSet === 'secondary' && hero.equipment.secondaryWeapon) return;
     if (slot === 'secondaryWeapon' && hero.activeWeaponSet === 'primary') return;
+
+    if (item.isShield && shieldStowed) return;
 
     const refMult = getRefinementMultiplier(item.refinement || 0);
     if (item.armor) armor += item.armor * refMult;
@@ -194,8 +202,12 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
 
   const critChance = Math.min(0.75, 0.05 + effDex * 0.004 + (activeWpn?.critChance ?? 0.05) + wpnProf * 0.0018 + critBonus);
   const critMultiplier = 1.75 + fatalRank * 0.15;
-  const blockChance = hero.equipment.offHand?.isShield
+  const shieldActive = Boolean(hero.equipment.offHand?.isShield) && !shieldStowed;
+  const activeIsTwoHanded = isTwoHandedMelee(wpnType, activeWpn);
+  const blockChance = shieldActive
     ? Math.min(0.68, blockBonus + effStr * 0.003)
+    : activeIsTwoHanded
+    ? Math.min(0.45, 0.12 + blockBonus * 0.5 + effStr * 0.002)
     : Math.min(0.32, blockBonus * 0.35);
   const dodgeChance = Math.min(0.45, 0.04 + effDex * 0.0045 + (fId === 'sunfire' ? 0.1 : 0));
 
@@ -228,6 +240,8 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
     critChance,
     critMultiplier,
     blockChance,
+    shieldActive,
+    activeIsTwoHanded,
     dodgeChance,
     moveSpeed,
     lifesteal: Math.min(0.45, lifesteal),

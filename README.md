@@ -28,7 +28,7 @@ npm test
 | `WASD` / `Arrow Keys` | Move hero |
 | `Space` / Left Click | Attack (mouse-aimed for ranged weapons) |
 | `Shift` | Swap primary / secondary weapon sets |
-| `Q` (hold) | Raise shield / block |
+| `Q` (hold) | Block with shield or weapon |
 | `E` | Dodge roll |
 | `R` | Mount / dismount |
 | `1` – `6` | Cast assigned combat abilities |
@@ -54,7 +54,15 @@ Mitigation = EffectiveArmor / (EffectiveArmor + 100)
 Final = Raw * (1 - Mitigation) * critModifier * situationalModifier * globalMultiplier
 ```
 
-Anti-cavalry spears/polearms deal +45% vs mounted targets; axes/great axes deal +22% vs shielded foes; blocking reduces incoming damage by 65%.
+Anti-cavalry spears/polearms deal +45% vs mounted targets; axes/great axes deal +22% vs shielded foes; a successful block reduces damage depending on what you block with:
+
+| Blocking with | vs. one-handed weapons and projectiles | vs. two-handed weapons |
+|---|---|---|
+| Shield | 65% | 40% |
+| Two-handed melee weapon | 50% | 25% |
+| One-handed or ranged weapon, no shield | 35% | 15% |
+
+Shields are stowed, and give no bonuses, while a two-handed weapon, bow, or crossbow is in hand.
 
 ## Debug & Sandbox Mode
 

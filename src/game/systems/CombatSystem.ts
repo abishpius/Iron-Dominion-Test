@@ -1,4 +1,5 @@
 import { WeaponType } from '../../data/types';
+import { getBlockedDamageShare, GuardType } from './BlockSystem';
 
 export interface DamageCalcInput {
   weaponDamage: number;
@@ -10,6 +11,8 @@ export interface DamageCalcInput {
   critChance: number; // 0..0.9
   critMultiplier?: number; // default 1.75
   isBlocked?: boolean;
+  defenderGuard?: GuardType; // what the defender blocks with, default shield
+  attackerIsTwoHanded?: boolean; // melee hit from a two-handed weapon
   isDodged?: boolean;
   attackerWeapon?: WeaponType;
   defenderHasShield?: boolean;
@@ -90,7 +93,9 @@ export function calculateDamage(input: DamageCalcInput): DamageCalcResult {
     sitMod *= 1 + input.backstabBonus;
   }
 
-  const blockMod = input.isBlocked ? 0.35 : 1;
+  const blockMod = input.isBlocked
+    ? getBlockedDamageShare(input.defenderGuard ?? 'shield', Boolean(input.attackerIsTwoHanded))
+    : 1;
   const globalMod = Math.max(0.1, input.damageMultiplier ?? 1);
 
   const rawFinal = raw * (1 - mitigation) * critMod * sitMod * blockMod * globalMod;

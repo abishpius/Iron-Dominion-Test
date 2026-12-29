@@ -3,6 +3,8 @@ import { Coins, Lock, Unlock, Trash2 } from 'lucide-react';
 import { EquipmentItem, EquipmentSlot, GameState, ItemCategory } from '../data/types';
 import { getRarityColor } from '../data/items';
 import { RUNES } from '../data/runes';
+import { getActiveWeapon } from '../game/systems/CharacterSystem';
+import { needsBothHands } from '../game/systems/BlockSystem';
 import { checkItemRequirements, getItemSellValue } from '../game/systems/EquipmentSystem';
 import { formatGold } from '../game/systems/EconomySystem';
 
@@ -41,6 +43,8 @@ export const InventoryPanel: React.FC<InventoryPanelProps> = ({
   const [filter, setFilter] = useState<'all' | ItemCategory>('all');
   const [sortBy, setSortBy] = useState<'value' | 'rarity' | 'name'>('value');
   const [selected, setSelected] = useState<EquipmentItem | null>(null);
+
+  const shieldStowed = needsBothHands(getActiveWeapon(state.hero));
 
   const filtered = useMemo(() => {
     const rank = { common: 1, uncommon: 2, rare: 3, epic: 4, legendary: 5 };
@@ -131,6 +135,9 @@ export const InventoryPanel: React.FC<InventoryPanelProps> = ({
                     ) : (
                       <div className="text-[#8f7b60] italic">Empty</div>
                     )}
+                    {it?.isShield && shieldStowed && (
+                      <div className="text-[10px] text-[#9f2b1c]">Stowed: weapon in hand needs both hands</div>
+                    )}
                   </div>
                 );
               })}
@@ -164,6 +171,7 @@ export const InventoryPanel: React.FC<InventoryPanelProps> = ({
                         </div>
                         <div className="text-[11px] font-mono text-[#4f3b26]">
                           {it.damage ? `DMG ${it.damage} · ` : ''}
+                          {needsBothHands(it) ? 'Two-Handed · ' : ''}
                           {it.armor ? `ARM ${it.armor} · ` : ''}
                           {it.mountSpeed ? `SPD +${it.mountSpeed} · ` : ''}
                           {it.runes.length > 0 ? `${it.runes.length} rune · ` : ''}

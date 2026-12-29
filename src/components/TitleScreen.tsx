@@ -1,6 +1,8 @@
 import React from 'react';
-import { Swords, BookOpen, Shield, Play } from 'lucide-react';
+import { Swords, BookOpen, Heart, Shield, Play } from 'lucide-react';
 import { GAME_ASSETS } from '../game/assets';
+
+const SUPPORT_URL = 'https://ko-fi.com/abishpius';
 
 interface TitleScreenProps {
   hasSaves: boolean;
@@ -66,7 +68,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-center gap-4 mt-4">
+        <div className="flex flex-wrap items-center justify-center gap-4 mt-4">
           <button
             onClick={onOpenLoad}
             className="btn-medieval px-4 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
@@ -81,6 +83,15 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             <Shield className="w-3.5 h-3.5" />
             Battle Sandbox
           </button>
+          <a
+            href={SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-medieval px-4 py-2 text-xs font-semibold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Heart className="w-3.5 h-3.5" />
+            Support the Game
+          </a>
         </div>
 
         <div className="mt-10 text-xs text-[#cbb896]/90 flex items-center gap-3 tracking-wide">

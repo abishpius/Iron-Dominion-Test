@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Swords, Wrench } from 'lucide-react';
+import { WorldMapButton } from './WorldMapButton';
 import { BattleConfig, DebugSettings, GameState } from '../data/types';
 import { ALL_ITEMS_LIST } from '../data/items';
 import { UNIT_LIST } from '../data/units';
@@ -140,6 +141,7 @@ export const DebugSandboxPanel: React.FC<DebugSandboxPanelProps> = (props) => {
     <div className="w-full h-full overflow-y-auto p-5 bg-[#1b1420]">
       <div className="parchment-panel max-w-6xl mx-auto p-6 space-y-6">
         <div className="border-b border-[#8c704a] pb-3 flex items-center gap-2">
+          <WorldMapButton />
           <Wrench className="w-5 h-5 text-[#5a2f78]" />
           <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
             Debug &amp; Battle Sandbox

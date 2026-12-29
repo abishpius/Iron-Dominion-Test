@@ -80,6 +80,7 @@ import { TitleScreen } from './components/TitleScreen';
 import { CharacterCreation } from './components/CharacterCreation';
 import { GameHUD } from './components/GameHUD';
 import { CityGateModal } from './components/CityGateModal';
+import { WorldMapNavigation } from './components/WorldMapButton';
 import { TownPanel } from './components/TownPanel';
 import { BattleHUD } from './components/BattleHUD';
 import { CharacterPanel } from './components/CharacterPanel';
@@ -815,10 +816,13 @@ function IronAndDominionApp() {
     : gameState && activeTab === 'town' && currentSettlement && !canEnterFreely(gameState, currentSettlement.id)
     ? currentSettlement
     : null;
-  const leaveGate = () => {
-    setGateSettlementId(null);
+  const openWorldMap = () => {
     setGameState((p) => (p ? { ...p, currentSettlementId: null } : p));
     setActiveTab('world');
+  };
+  const leaveGate = () => {
+    setGateSettlementId(null);
+    openWorldMap();
   };
   const preBattleSettlement = preBattleSettlementId ? SETTLEMENT_MAP[preBattleSettlementId] : null;
 
@@ -845,16 +849,12 @@ function IronAndDominionApp() {
               <GameHUD
                 state={gameState}
                 activeTab={activeTab}
-                onChangeTab={(tab) => {
-                  if (tab === 'world') {
-                    setGameState((prev) => (prev ? { ...prev, currentSettlementId: null } : prev));
-                  }
-                  setActiveTab(tab);
-                }}
+                onChangeTab={(tab) => (tab === 'world' ? openWorldMap() : setActiveTab(tab))}
                 onOpenSaveModal={() => setShowSaveModal(true)}
               />
             )}
 
+            <WorldMapNavigation value={openWorldMap}>
             <main className="relative flex-1 overflow-hidden">
               {/* Shared Phaser Canvas Host */}
               {(activeTab === 'world' || activeTab === 'town' || activeTab === 'battle') && (
@@ -1514,6 +1514,7 @@ function IronAndDominionApp() {
                 />
               )}
             </main>
+            </WorldMapNavigation>
 
             {/* Toast Notification */}
             {toast && (

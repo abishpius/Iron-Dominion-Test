@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Swords, MapPin, Crown, Search } from 'lucide-react';
+import { WorldMapButton } from './WorldMapButton';
 import { FactionId, GameState, QuestState } from '../data/types';
 import { SETTLEMENT_MAP, SETTLEMENTS } from '../data/settlements';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
@@ -60,16 +61,19 @@ export const QuestsPanel: React.FC<QuestsPanelProps> = ({
     <div className="w-full h-full overflow-y-auto p-5 bg-[#201812]">
       <div className="parchment-panel max-w-5xl mx-auto p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#8c704a] pb-4">
-          <div>
-            <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-              Quest Journal
-            </h2>
-            <p className="text-xs text-[#59442b]">
-              Regional contracts &amp; conquest ledger · Territories Conquered:{' '}
-              <strong className="text-[#7a2e8c] font-mono">
-                {conqueredCount} / {SETTLEMENTS.length}
-              </strong>
-            </p>
+          <div className="flex items-center gap-4">
+            <WorldMapButton />
+            <div>
+              <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+                Quest Journal
+              </h2>
+              <p className="text-xs text-[#59442b]">
+                Regional contracts &amp; conquest ledger · Territories Conquered:{' '}
+                <strong className="text-[#7a2e8c] font-mono">
+                  {conqueredCount} / {SETTLEMENTS.length}
+                </strong>
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {([

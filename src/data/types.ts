@@ -705,7 +705,7 @@ export const DEFAULT_KEYBINDINGS: Record<string, string> = {
 };
 
 export const DEFAULT_PREFERENCES: GamePreferences = {
-  musicVolume: 0.35,
+  musicVolume: 0.05,
   sfxVolume: 0.6,
   screenShake: true,
   damageNumbers: true,

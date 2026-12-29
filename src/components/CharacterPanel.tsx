@@ -1,5 +1,6 @@
 import React from 'react';
 import { Plus } from 'lucide-react';
+import { WorldMapButton } from './WorldMapButton';
 import { AttributeKey, GameState, WeaponType } from '../data/types';
 import { WEAPON_TYPES } from '../data/characters';
 import { FACTIONS } from '../data/factions';
@@ -36,6 +37,7 @@ export const CharacterPanel: React.FC<CharacterPanelProps> = ({
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#8c704a] pb-4">
           <div className="flex items-center gap-4">
+            <WorldMapButton />
             <div
               className="w-16 h-16 border-2 border-[#5e472d] flex items-center justify-center text-2xl font-bold text-[#fff4dc]"
               style={{ backgroundColor: fDef.primaryColor, fontFamily: 'var(--font-display)' }}

@@ -106,7 +106,7 @@ export class MusicPlayer {
       const time = this.loopStart + event.beat * secPerBeat;
       if (time > ctx.currentTime + LOOKAHEAD_SEC) break;
       // Notes missed while the browser was busy are skipped instead of piling up
-      if (this.volume > 0.01 && time >= ctx.currentTime - 0.05) {
+      if (this.volume > 0 && time >= ctx.currentTime - 0.05) {
         playEvent(this.orchestra, this.channel, event, Math.max(time, ctx.currentTime), secPerBeat);
       }
       this.next++;

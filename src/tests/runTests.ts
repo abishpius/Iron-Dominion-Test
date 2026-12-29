@@ -19,10 +19,11 @@ import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '.
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
+import { ARMY_FRAME, drawArmyIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
 import { getKingdomAt } from '../game/systems/KingdomRegions';
 import { buildScore, chordToMidi, parseMelody } from '../game/audio/music/score';
 import { SONGS } from '../game/audio/music/songs';
-import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
+import { describeWorldActivity, respawnWorldArmies, spawnInitialWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
 import { DifficultyMode, SAVE_VERSION } from '../data/types';
@@ -599,6 +600,34 @@ test('Every hero has their own battle model', () => {
   // Read as text: the module needs Phaser, which only loads in a browser
   const source = readFileSync(new URL('../game/animations/HeroModels.ts', import.meta.url), 'utf8');
   for (const a of HERO_ARCHETYPES) assert.match(source, new RegExp(`^  ${a.id}: \\{`, 'm'));
+});
+
+test('Map icons fit their frames and differ by region, tier, owner and danger', () => {
+  const record = (frame: { w: number; h: number; x: number; y: number }, draw: (g: any) => void) => {
+    const calls: string[] = [];
+    const check = (x: number, y: number) =>
+      assert.ok(x >= -frame.x && x <= frame.w - frame.x && y >= -frame.y && y <= frame.h - frame.y, `drawn outside the icon at ${x}, ${y}`);
+    const oval = (x: number, y: number, w: number, h: number) => (check(x - w / 2, y - h / 2), check(x + w / 2, y + h / 2));
+    draw(
+      new Proxy({}, {
+        get: (_t, name) => (...args: any[]) => {
+          calls.push(`${String(name)}${JSON.stringify(args)}`);
+          if (String(name).endsWith('Points')) args[0].forEach((p: any) => check(p.x, p.y));
+          if (String(name).endsWith('Ellipse')) oval(args[0], args[1], args[2], args[3]);
+        },
+      })
+    );
+    return calls.join();
+  };
+  const settlement = (s: (typeof SETTLEMENTS)[number], owner = s.initialOwner) =>
+    record(SETTLEMENT_FRAME, (g) => drawSettlementIcon(g, s, owner));
+  const looks = new Map<string, string>();
+  for (const s of SETTLEMENTS) {
+    looks.set(`${s.biome} ${s.tier} ${s.difficulty} ${s.initialOwner}`, settlement(s));
+    assert.notEqual(settlement(s, 'player'), settlement(s));
+  }
+  assert.equal(new Set(looks.values()).size, looks.size);
+  for (const army of spawnInitialWorldArmies()) record(ARMY_FRAME, (g) => drawArmyIcon(g, army));
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

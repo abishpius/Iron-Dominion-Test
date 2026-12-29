@@ -1,8 +1,18 @@
 import Phaser from 'phaser';
-import { GameState } from '../../data/types';
+import { FactionId, GameState } from '../../data/types';
 import { SETTLEMENT_MAP, SETTLEMENTS } from '../../data/settlements';
-import { FACTIONS } from '../../data/factions';
 import { GAME_ASSETS } from '../assets';
+import { getHeroAppearance } from '../animations/HeroAppearance';
+import {
+  ARMY_FRAME,
+  armyTexture,
+  ICON_SCALE,
+  questTexture,
+  SETTLEMENT_FRAME,
+  settlementTexture,
+} from '../animations/MapIcons';
+import { animateUnitRig, createLayeredUnitRig, LayeredUnitRig, updateUnitFacing } from '../animations/SpriteRenderer';
+import { computeHeroStats } from '../systems/CharacterSystem';
 
 export interface WorldMapCallbacks {
   getState: () => GameState;
@@ -13,12 +23,19 @@ export interface WorldMapCallbacks {
 
 const MAP_W = 1280;
 const MAP_H = 720;
+const ICON = 1 / ICON_SCALE;
+const HERO_SCALE = 0.72;
 
 export class WorldMapScene extends Phaser.Scene {
   private cb!: WorldMapCallbacks;
-  private heroMarker!: Phaser.GameObjects.Container;
-  private settlementDots = new Map<string, { circle: Phaser.GameObjects.Arc; flag: Phaser.GameObjects.Triangle; label: Phaser.GameObjects.Text }>();
-  private armyMarkers = new Map<string, Phaser.GameObjects.Container>();
+  private hero!: LayeredUnitRig;
+  private heroMounted = false;
+  private heroSide = 0; // steps aside so the hero doesn't cover the settlement they stand at
+  private lastHeroX = 0;
+  private lastHeroY = 0;
+  private settlementIcons = new Map<string, { icon: Phaser.GameObjects.Image; quest: Phaser.GameObjects.Image; owner: FactionId }>();
+  private armyMarkers = new Map<string, Phaser.GameObjects.Image>();
+  private armySides = new Map<string, number>();
   private travelLine!: Phaser.GameObjects.Graphics;
   private simT = 0;
 
@@ -28,8 +45,9 @@ export class WorldMapScene extends Phaser.Scene {
 
   init(cb: WorldMapCallbacks): void {
     this.cb = cb;
-    this.settlementDots.clear();
+    this.settlementIcons.clear();
     this.armyMarkers.clear();
+    this.armySides.clear();
   }
 
   preload(): void {
@@ -67,11 +85,11 @@ export class WorldMapScene extends Phaser.Scene {
     // Subtle regional parchment names
     const regionLabels = [
       { text: 'Aurellian Dominion', x: 0.24, y: 0.30, color: '#203b6b' },
-      { text: 'Northern Clans', x: 0.52, y: 0.09, color: '#244657' },
+      { text: 'Northern Clans', x: 0.655, y: 0.085, color: '#244657' },
       { text: 'Steppe Khanate', x: 0.54, y: 0.42, color: '#6b4914' },
-      { text: 'Eastern Shogunate', x: 0.80, y: 0.22, color: '#6e1919' },
-      { text: 'Sunfire Sultanate', x: 0.74, y: 0.86, color: '#7a4010' },
-      { text: 'Merchant Republic', x: 0.38, y: 0.86, color: '#1b4f43' },
+      { text: 'Eastern Shogunate', x: 0.82, y: 0.185, color: '#6e1919' },
+      { text: 'Sunfire Sultanate', x: 0.74, y: 0.885, color: '#7a4010' },
+      { text: 'Merchant Republic', x: 0.38, y: 0.885, color: '#1b4f43' },
     ];
     for (const rl of regionLabels) {
       this.add
@@ -94,13 +112,14 @@ export class WorldMapScene extends Phaser.Scene {
       const px = s.x * MAP_W;
       const py = s.y * MAP_H;
       const owner = st.settlements[s.id]?.owner ?? s.initialOwner;
-      const color = Phaser.Display.Color.HexStringToColor(FACTIONS[owner]?.primaryColor || '#696257').color;
-      const r = s.tier === 'capital' ? 11 : s.tier === 'fortified' ? 9 : s.tier === 'military' ? 8 : 6.5;
 
-      const circle = this.add.circle(px, py, r, color, 1).setStrokeStyle(2, 0xf7ecd2, 0.95).setDepth(20);
-      const flag = this.add.triangle(px, py - r - 6, -4, 4, 4, 4, 0, -5, owner === 'player' ? 0xf5c84c : color).setDepth(21);
-      const label = this.add
-        .text(px, py + r + 8, s.name, {
+      const icon = this.add
+        .image(px, py, settlementTexture(this, s, owner))
+        .setOrigin(SETTLEMENT_FRAME.x / SETTLEMENT_FRAME.w, SETTLEMENT_FRAME.y / SETTLEMENT_FRAME.h)
+        .setScale(ICON)
+        .setDepth(20 + s.y);
+      this.add
+        .text(px, py + 23, s.name, {
           fontFamily: 'Cinzel, Georgia, serif',
           fontSize: s.tier === 'capital' ? '12px' : '10px',
           fontStyle: s.tier === 'capital' ? 'bold' : 'normal',
@@ -110,24 +129,58 @@ export class WorldMapScene extends Phaser.Scene {
         })
         .setOrigin(0.5)
         .setDepth(22);
+      const quest = this.add.image(px, py, questTexture(this)).setScale(ICON).setDepth(23).setVisible(false);
 
-      circle.setInteractive({ useHandCursor: true });
-      circle.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
+      const reach = s.tier === 'capital' ? 28 : s.tier === 'fortified' ? 23 : 18;
+      const height = reach + 8;
+      icon.setInteractive({
+        hitArea: new Phaser.Geom.Rectangle(
+          (SETTLEMENT_FRAME.x - reach) * ICON_SCALE,
+          (SETTLEMENT_FRAME.y - height) * ICON_SCALE,
+          reach * 2 * ICON_SCALE,
+          (height + 14) * ICON_SCALE
+        ),
+        hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+        useHandCursor: true,
+      });
+      icon.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
         ptr.event.stopPropagation();
         this.cb.onSelectSettlement(s.id);
       });
-      circle.on('pointerover', () => circle.setScale(1.28));
-      circle.on('pointerout', () => circle.setScale(1));
+      icon.on('pointerover', () => icon.setScale(ICON * 1.15));
+      icon.on('pointerout', () => icon.setScale(ICON));
 
-      this.settlementDots.set(s.id, { circle, flag, label });
+      this.settlementIcons.set(s.id, { icon, quest, owner });
     }
 
-    // Player Hero Token
-    this.heroMarker = this.add.container(st.playerX * MAP_W, st.playerY * MAP_H).setDepth(50);
-    const halo = this.add.circle(0, 0, 14, 0xf5c84c, 0.3).setStrokeStyle(2, 0xf5c84c, 0.95);
-    const core = this.add.circle(0, 0, 8, 0x9b26b6, 1).setStrokeStyle(2, 0xfff0c8, 1);
-    const crest = this.add.triangle(0, -14, -5, 4, 5, 4, 0, -6, 0xffd764).setStrokeStyle(1, 0x2b180b);
-    this.heroMarker.add([halo, core, crest]);
+    // The player's own hero, as they look in battle
+    const look = getHeroAppearance(st.hero, computeHeroStats(st.hero));
+    this.heroMounted = look.isMounted;
+    this.hero = createLayeredUnitRig(this, st.playerX * MAP_W, st.playerY * MAP_H, look);
+    this.hero.container.setScale(HERO_SCALE).setDepth(50);
+    this.hero.hpBg.setVisible(false);
+    this.hero.hpFill.setVisible(false);
+    this.lastHeroX = st.playerX * MAP_W;
+    this.lastHeroY = st.playerY * MAP_H;
+    this.heroSide = this.getHeroSide(st);
+  }
+
+  /** How far an army steps aside so it doesn't stand on top of a settlement. */
+  private getArmySide(x: number, y: number, current: number): number {
+    for (const s of SETTLEMENTS) {
+      const dx = x * MAP_W - s.x * MAP_W;
+      const reach = s.tier === 'capital' ? 44 : s.tier === 'fortified' ? 38 : 30;
+      if (Math.abs(dx) >= reach || Math.abs(y - s.y) * MAP_H > 26) continue;
+      // The hero stands on the left, so armies prefer the right
+      const right = current !== 0 ? current > 0 : dx > -reach / 2;
+      return (right ? reach : -reach) - dx;
+    }
+    return 0;
+  }
+
+  private getHeroSide(st: GameState): number {
+    const at = SETTLEMENTS.find((s) => Math.hypot((s.x - st.playerX) * MAP_W, (s.y - st.playerY) * MAP_H) < 12);
+    return !at ? 0 : at.tier === 'capital' ? -42 : at.tier === 'fortified' ? -36 : -30;
   }
 
   update(_t: number, dtMs: number): void {
@@ -137,7 +190,14 @@ export class WorldMapScene extends Phaser.Scene {
     // Update hero marker
     const hx = st.playerX * MAP_W;
     const hy = st.playerY * MAP_H;
-    this.heroMarker.setPosition(hx, hy + Math.sin(this.simT * 5) * 1.6);
+    const moved = hx - this.lastHeroX;
+    this.lastHeroX = hx;
+    if (Math.abs(moved) > 0.01) updateUnitFacing(this.hero, moved > 0);
+    const moving = hy !== this.lastHeroY || moved !== 0;
+    this.lastHeroY = hy;
+    this.heroSide += (this.getHeroSide(st) - this.heroSide) * Math.min(1, dtMs / 120);
+    this.hero.container.setPosition(hx + this.heroSide, hy);
+    animateUnitRig(this.hero, this.simT, moving, this.heroMounted, 0, false);
 
     // Draw travel destination line
     this.travelLine.clear();
@@ -149,19 +209,21 @@ export class WorldMapScene extends Phaser.Scene {
 
     // Sync settlement ownership colors
     for (const s of SETTLEMENTS) {
-      const m = this.settlementDots.get(s.id);
+      const m = this.settlementIcons.get(s.id);
       if (!m) continue;
       const owner = st.settlements[s.id]?.owner ?? s.initialOwner;
-      const color = Phaser.Display.Color.HexStringToColor(FACTIONS[owner]?.primaryColor || '#696257').color;
-      m.circle.setFillStyle(color, 1);
-      m.flag.setFillStyle(owner === 'player' ? 0xf5c84c : color, 1);
-      // Show active quest gold glow on destination
+      if (owner !== m.owner) {
+        m.owner = owner;
+        m.icon.setTexture(settlementTexture(this, s, owner));
+      }
+      // Mark where active quests lead
       const hasQuestHere = st.quests.some(
         (q) =>
           (q.status === 'active' && q.stages[q.currentStage]?.targetId === s.id) ||
           (q.status === 'ready' && q.giverSettlementId === s.id)
       );
-      m.circle.setStrokeStyle(hasQuestHere ? 3 : 2, hasQuestHere ? 0xffd24c : 0xf7ecd2, 1);
+      m.quest.setVisible(hasQuestHere);
+      m.quest.y = m.icon.y - (s.tier === 'capital' ? 56 : s.tier === 'fortified' ? 46 : 36) + Math.sin(this.simT * 4) * 2;
     }
 
     // Sync moving world army tokens
@@ -170,23 +232,35 @@ export class WorldMapScene extends Phaser.Scene {
       activeIds.add(tok.id);
       let mc = this.armyMarkers.get(tok.id);
       if (!mc) {
-        mc = this.add.container(tok.x * MAP_W, tok.y * MAP_H).setDepth(35);
-        const col = Phaser.Display.Color.HexStringToColor(FACTIONS[tok.faction]?.primaryColor || '#5e4a38').color;
-        const badge = this.add.circle(0, 0, 7.5, col, 0.95).setStrokeStyle(1.5, tok.kind === 'bandit' ? 0xff806b : 0xede0c2);
-        const hit = this.add.rectangle(0, 0, 22, 22, 0x000000, 0).setInteractive({ useHandCursor: true });
-        hit.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
+        mc = this.add
+          .image(tok.x * MAP_W, tok.y * MAP_H, armyTexture(this, tok))
+          .setOrigin(ARMY_FRAME.x / ARMY_FRAME.w, ARMY_FRAME.y / ARMY_FRAME.h)
+          .setScale(ICON);
+        mc.setInteractive({
+          hitArea: new Phaser.Geom.Rectangle(10 * ICON_SCALE, 12 * ICON_SCALE, 28 * ICON_SCALE, 32 * ICON_SCALE),
+          hitAreaCallback: Phaser.Geom.Rectangle.Contains,
+          useHandCursor: true,
+        });
+        mc.on('pointerdown', (ptr: Phaser.Input.Pointer) => {
           ptr.event.stopPropagation();
           this.cb.onClickEnemyArmy(tok.id);
         });
-        mc.add([badge, hit]);
         this.armyMarkers.set(tok.id, mc);
       }
-      mc.setPosition(tok.x * MAP_W, tok.y * MAP_H);
+      const known = this.armySides.get(tok.id);
+      const target = this.getArmySide(tok.x, tok.y, known ?? 0);
+      const side = known === undefined ? target : known + (target - known) * Math.min(1, dtMs / 300);
+      this.armySides.set(tok.id, Math.abs(side) < 0.5 && target === 0 ? 0 : side);
+      const x = tok.x * MAP_W + side;
+      const dx = x - mc.x;
+      if (Math.abs(dx) > 0.02) mc.setFlipX(dx < 0);
+      mc.setPosition(x, tok.y * MAP_H).setDepth(35 + tok.y);
     }
     for (const [id, mc] of this.armyMarkers.entries()) {
       if (!activeIds.has(id)) {
         mc.destroy();
         this.armyMarkers.delete(id);
+        this.armySides.delete(id);
       }
     }
   }

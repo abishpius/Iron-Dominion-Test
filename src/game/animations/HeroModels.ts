@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
+import { G, INK, line, oval, Point, poly, shade } from './drawing';
 
-type G = Phaser.GameObjects.Graphics;
-type Point = [x: number, y: number];
 
 type Torso = 'tabard' | 'surcoat' | 'kimono' | 'wraps' | 'warrior' | 'mail' | 'lamellar' | 'robe' | 'doublet' | 'coat';
 type Back = 'cape' | 'shortCape' | 'furCape' | 'scarf' | 'none';
@@ -88,38 +87,9 @@ export const HERO_MODELS: Record<string, HeroModel> = {
   },
 };
 
-const INK = 0x1c140e;
 const STEEL = 0xaab4be;
 const FUR = 0xc9b89c;
 const LEATHER = 0x5e4229;
-
-function shade(color: number, factor: number): number {
-  const ch = (shift: number) => Math.min(255, Math.round(((color >> shift) & 255) * factor));
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
-}
-
-function poly(g: G, color: number, points: Point[], outline = true): void {
-  g.fillStyle(color, 1);
-  g.fillPoints(points.map(([x, y]) => new Phaser.Math.Vector2(x, y)), true);
-  if (outline) {
-    g.lineStyle(1.1, INK, 0.95);
-    g.strokePoints(points.map(([x, y]) => new Phaser.Math.Vector2(x, y)), true, true);
-  }
-}
-
-function oval(g: G, color: number, x: number, y: number, w: number, h: number, outline = true): void {
-  g.fillStyle(color, 1);
-  g.fillEllipse(x, y, w, h);
-  if (outline) {
-    g.lineStyle(1.1, INK, 0.95);
-    g.strokeEllipse(x, y, w, h);
-  }
-}
-
-function line(g: G, color: number, width: number, points: Point[]): void {
-  g.lineStyle(width, color, 1);
-  g.strokePoints(points.map(([x, y]) => new Phaser.Math.Vector2(x, y)), false);
-}
 
 /** Half-widths of the body at the shoulders, waist and hips. */
 function getFrame(m: HeroModel, female: boolean) {

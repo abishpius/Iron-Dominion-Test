@@ -24,11 +24,15 @@ export interface WorldMapCallbacks {
 const MAP_W = 1280;
 const MAP_H = 720;
 const ICON = 1 / ICON_SCALE;
-const HERO_SCALE = 0.72;
+const HERO_SCALE = 0.95;
+const MOUNTED_HERO_SCALE = 0.78;
 
 export class WorldMapScene extends Phaser.Scene {
   private cb!: WorldMapCallbacks;
   private hero!: LayeredUnitRig;
+  private heroPulse!: Phaser.GameObjects.Ellipse;
+  private heroGlow!: Phaser.GameObjects.Container;
+  private heroArrow!: Phaser.GameObjects.Graphics;
   private heroMounted = false;
   private heroSide = 0; // steps aside so the hero doesn't cover the settlement they stand at
   private lastHeroX = 0;
@@ -156,8 +160,17 @@ export class WorldMapScene extends Phaser.Scene {
     // The player's own hero, as they look in battle
     const look = getHeroAppearance(st.hero, computeHeroStats(st.hero));
     this.heroMounted = look.isMounted;
+    // A glow and pulsing ring underfoot, and an arrow overhead, make the hero easy to find
+    const glow = [58, 46, 34].map((w) => this.add.ellipse(0, 0, w, w * 0.5, 0xffffff, 0.3));
+    this.heroPulse = this.add.ellipse(0, 0, 44, 22).setStrokeStyle(3.5, 0x9b26b6, 1);
+    this.heroGlow = this.add.container(0, 0, [...glow, this.heroPulse]).setDepth(49);
+    this.heroArrow = this.add.graphics().setDepth(51);
+    const arrow = [[-4, -15], [4, -15], [4, -8], [9, -8], [0, 2], [-9, -8], [-4, -8]].map(([x, y]) => new Phaser.Math.Vector2(x, y));
+    this.heroArrow.lineStyle(5, 0x1c140e, 1).strokePoints(arrow, true, true);
+    this.heroArrow.lineStyle(2.5, 0xf5c84c, 1).strokePoints(arrow, true, true);
+    this.heroArrow.fillStyle(0x9b26b6, 1).fillPoints(arrow, true);
     this.hero = createLayeredUnitRig(this, st.playerX * MAP_W, st.playerY * MAP_H, look);
-    this.hero.container.setScale(HERO_SCALE).setDepth(50);
+    this.hero.container.setScale(this.heroMounted ? MOUNTED_HERO_SCALE : HERO_SCALE).setDepth(50);
     this.hero.hpBg.setVisible(false);
     this.hero.hpFill.setVisible(false);
     this.lastHeroX = st.playerX * MAP_W;
@@ -180,7 +193,7 @@ export class WorldMapScene extends Phaser.Scene {
 
   private getHeroSide(st: GameState): number {
     const at = SETTLEMENTS.find((s) => Math.hypot((s.x - st.playerX) * MAP_W, (s.y - st.playerY) * MAP_H) < 12);
-    return !at ? 0 : at.tier === 'capital' ? -42 : at.tier === 'fortified' ? -36 : -30;
+    return !at ? 0 : at.tier === 'capital' ? -46 : at.tier === 'fortified' ? -40 : -36;
   }
 
   update(_t: number, dtMs: number): void {
@@ -196,7 +209,12 @@ export class WorldMapScene extends Phaser.Scene {
     const moving = hy !== this.lastHeroY || moved !== 0;
     this.lastHeroY = hy;
     this.heroSide += (this.getHeroSide(st) - this.heroSide) * Math.min(1, dtMs / 120);
-    this.hero.container.setPosition(hx + this.heroSide, hy);
+    const heroX = hx + this.heroSide;
+    this.hero.container.setPosition(heroX, hy);
+    this.heroGlow.setPosition(heroX, hy + (this.heroMounted ? 9 : 3));
+    const pulse = (this.simT * 0.7) % 1;
+    this.heroPulse.setScale(0.7 + pulse * 1.1).setAlpha(1 - pulse);
+    this.heroArrow.setPosition(heroX, hy - (this.heroMounted ? 60 : 54) - Math.abs(Math.sin(this.simT * 3.5)) * 6);
     animateUnitRig(this.hero, this.simT, moving, this.heroMounted, 0, false);
 
     // Draw travel destination line

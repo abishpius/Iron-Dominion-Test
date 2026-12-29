@@ -19,7 +19,7 @@ import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '.
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
-import { ARMY_FRAME, drawArmyIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
+import { ARMY_FRAME, CROWN_FRAME, drawArmyIcon, drawCrownIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
 import { getKingdomAt } from '../game/systems/KingdomRegions';
 import { buildScore, chordToMidi, parseMelody } from '../game/audio/music/score';
 import { SONGS } from '../game/audio/music/songs';
@@ -627,6 +627,7 @@ test('Map icons fit their frames and differ by region, tier, owner and danger', 
     assert.notEqual(settlement(s, 'player'), settlement(s));
   }
   assert.equal(new Set(looks.values()).size, looks.size);
+  record(CROWN_FRAME, drawCrownIcon);
   for (const army of spawnInitialWorldArmies()) record(ARMY_FRAME, (g) => drawArmyIcon(g, army));
 });
 

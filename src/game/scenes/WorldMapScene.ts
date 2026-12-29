@@ -6,6 +6,7 @@ import { getHeroAppearance } from '../animations/HeroAppearance';
 import {
   ARMY_FRAME,
   armyTexture,
+  crownTexture,
   ICON_SCALE,
   questTexture,
   SETTLEMENT_FRAME,
@@ -37,7 +38,17 @@ export class WorldMapScene extends Phaser.Scene {
   private heroSide = 0; // steps aside so the hero doesn't cover the settlement they stand at
   private lastHeroX = 0;
   private lastHeroY = 0;
-  private settlementIcons = new Map<string, { icon: Phaser.GameObjects.Image; quest: Phaser.GameObjects.Image; owner: FactionId }>();
+  private settlementIcons = new Map<
+    string,
+    {
+      icon: Phaser.GameObjects.Image;
+      quest: Phaser.GameObjects.Image;
+      crown: Phaser.GameObjects.Image;
+      glow: Phaser.GameObjects.Ellipse;
+      pulse: Phaser.GameObjects.Ellipse;
+      owner: FactionId;
+    }
+  >();
   private armyMarkers = new Map<string, Phaser.GameObjects.Image>();
   private armySides = new Map<string, number>();
   private travelLine!: Phaser.GameObjects.Graphics;
@@ -91,7 +102,7 @@ export class WorldMapScene extends Phaser.Scene {
       { text: 'Aurellian Dominion', x: 0.24, y: 0.30, color: '#203b6b' },
       { text: 'Northern Clans', x: 0.655, y: 0.085, color: '#244657' },
       { text: 'Steppe Khanate', x: 0.54, y: 0.42, color: '#6b4914' },
-      { text: 'Eastern Shogunate', x: 0.82, y: 0.185, color: '#6e1919' },
+      { text: 'Eastern Shogunate', x: 0.845, y: 0.185, color: '#6e1919' },
       { text: 'Sunfire Sultanate', x: 0.74, y: 0.885, color: '#7a4010' },
       { text: 'Merchant Republic', x: 0.38, y: 0.885, color: '#1b4f43' },
     ];
@@ -135,6 +146,12 @@ export class WorldMapScene extends Phaser.Scene {
         .setDepth(22);
       const quest = this.add.image(px, py, questTexture(this)).setScale(ICON).setDepth(23).setVisible(false);
 
+      // Shown once the player has conquered the settlement
+      const crown = this.add.image(px, py, crownTexture(this)).setScale(ICON).setDepth(23).setVisible(false);
+      const width = s.tier === 'capital' ? 70 : s.tier === 'fortified' ? 58 : 48;
+      const glow = this.add.ellipse(px, py + 2, width + 10, 26, 0xffe9a0, 0.4).setDepth(18).setVisible(false);
+      const pulse = this.add.ellipse(px, py + 2, width, 18).setStrokeStyle(2.5, 0xf5c84c, 1).setDepth(19).setVisible(false);
+
       const reach = s.tier === 'capital' ? 28 : s.tier === 'fortified' ? 23 : 18;
       const height = reach + 8;
       icon.setInteractive({
@@ -154,7 +171,7 @@ export class WorldMapScene extends Phaser.Scene {
       icon.on('pointerover', () => icon.setScale(ICON * 1.15));
       icon.on('pointerout', () => icon.setScale(ICON));
 
-      this.settlementIcons.set(s.id, { icon, quest, owner });
+      this.settlementIcons.set(s.id, { icon, quest, crown, glow, pulse, owner });
     }
 
     // The player's own hero, as they look in battle
@@ -241,7 +258,18 @@ export class WorldMapScene extends Phaser.Scene {
           (q.status === 'ready' && q.giverSettlementId === s.id)
       );
       m.quest.setVisible(hasQuestHere);
-      m.quest.y = m.icon.y - (s.tier === 'capital' ? 56 : s.tier === 'fortified' ? 46 : 36) + Math.sin(this.simT * 4) * 2;
+      const top = m.icon.y - (s.tier === 'capital' ? 56 : s.tier === 'fortified' ? 46 : s.tier === 'village' ? 25 : 36);
+      const conquered = owner === 'player';
+      m.crown.setVisible(conquered);
+      m.glow.setVisible(conquered);
+      m.pulse.setVisible(conquered);
+      if (conquered) {
+        // Offset by position so a large realm doesn't pulse all at once
+        const phase = (this.simT * 0.35 + s.x * 7) % 1;
+        m.crown.y = top + Math.sin(this.simT * 2 + s.x * 40) * 1.5;
+        m.pulse.setScale(0.9 + phase * 0.6).setAlpha(1 - phase);
+      }
+      m.quest.y = top - (conquered ? 16 : 0) + Math.sin(this.simT * 4) * 2;
     }
 
     // Sync moving world army tokens

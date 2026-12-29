@@ -34,6 +34,7 @@ export const ICON_SCALE = 2;
 export const SETTLEMENT_FRAME = { w: 72, h: 80, x: 36, y: 62 };
 export const ARMY_FRAME = { w: 48, h: 50, x: 24, y: 38 };
 export const QUEST_FRAME = { w: 16, h: 18, x: 8, y: 9 };
+export const CROWN_FRAME = { w: 24, h: 18, x: 12, y: 10 };
 
 const color = (hex: string) => parseInt(hex.slice(1), 16);
 const factionColors = (id: FactionId) => ({
@@ -476,6 +477,13 @@ function drawQuestIcon(g: G): void {
   oval(g, INK, 0, 3.4, 2.6, 2.6, false);
 }
 
+/** Floats above settlements the player has conquered. */
+export function drawCrownIcon(g: G): void {
+  poly(g, GOLD, [[-8, 5], [-9.5, -4], [-4.5, 0], [0, -7], [4.5, 0], [9.5, -4], [8, 5]]);
+  line(g, 0x9b26b6, 2, [[-7, 3], [7, 3]]);
+  for (const [x, y] of [[-9.5, -4.6], [0, -7.4], [9.5, -4.6]]) oval(g, 0xfff3c4, x, y, 3, 3);
+}
+
 function bake(scene: Phaser.Scene, key: string, frame: typeof QUEST_FRAME, draw: (g: G) => void): string {
   if (!scene.textures.exists(key)) {
     const g = scene.make.graphics({}, false);
@@ -495,3 +503,5 @@ export const armyTexture = (scene: Phaser.Scene, army: WorldArmyToken) =>
   bake(scene, `army_${army.kind}_${army.faction}_${getArmyCulture(army)}_${army.difficulty}`, ARMY_FRAME, (g) => drawArmyIcon(g, army));
 
 export const questTexture = (scene: Phaser.Scene) => bake(scene, 'map_quest', QUEST_FRAME, drawQuestIcon);
+
+export const crownTexture = (scene: Phaser.Scene) => bake(scene, 'map_crown', CROWN_FRAME, drawCrownIcon);

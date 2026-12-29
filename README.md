@@ -51,6 +51,7 @@ A day passes after 10 seconds of travel on the world map. Each battle takes half
 - **Barracks** only recruit for you in your starting settlement and in settlements you have conquered. Free settlements and outlaw camps have no barracks.
 - **Taverns** let you hire one of each mercenary per day across all towns, at double price in another kingdom.
 - **Entry fees:** your own kingdom, conquered settlements, free settlements and outlaw camps are free to visit. Another kingdom charges 40g (1★) to 600g (6★) for the day.
+- **War:** conquering any settlement of another kingdom puts you at war with all of it. Its remaining settlements can only be assaulted, not visited.
 
 ## Architecture
 

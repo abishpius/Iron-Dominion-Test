@@ -8,12 +8,13 @@ interface CityGateModalProps {
   state: GameState;
   settlement: SettlementDef;
   fee: number;
+  hostile: boolean; // at war: no entry at any price
   onPay: () => void;
   onAssault: () => void;
   onLeave: () => void;
 }
 
-export const CityGateModal: React.FC<CityGateModalProps> = ({ state, settlement, fee, onPay, onAssault, onLeave }) => {
+export const CityGateModal: React.FC<CityGateModalProps> = ({ state, settlement, fee, hostile, onPay, onAssault, onLeave }) => {
   const owner = FACTIONS[state.settlements[settlement.id].owner];
   const affordable = canAfford(state, fee);
 
@@ -35,13 +36,17 @@ export const CityGateModal: React.FC<CityGateModalProps> = ({ state, settlement,
           </div>
         </div>
         <p className="text-sm text-[#3b2c1d] leading-relaxed">
-          The guards stop your banner. Visitors from other kingdoms must pay {fee}g to enter for the day. You can come and go until day {state.day + 1}.
+          {hostile
+            ? `The gates are barred. ${owner.name} is at war with you because you conquered its land, and none of its settlements will let you in.`
+            : `The guards stop your banner. Visitors from other kingdoms must pay ${fee}g to enter for the day. You can come and go until day ${state.day + 1}.`}
         </p>
-        {!affordable && <p className="text-xs font-bold text-[#9f2b1c]">You don't have enough gold to enter.</p>}
+        {!hostile && !affordable && <p className="text-xs font-bold text-[#9f2b1c]">You don't have enough gold to enter.</p>}
         <div className="flex flex-wrap gap-2 pt-2">
-          <button onClick={onPay} disabled={!affordable} className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer">
-            Pay {fee}g and Enter
-          </button>
+          {!hostile && (
+            <button onClick={onPay} disabled={!affordable} className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer">
+              Pay {fee}g and Enter
+            </button>
+          )}
           <button onClick={onLeave} className="btn-medieval px-4 py-2 text-xs cursor-pointer">
             Leave
           </button>

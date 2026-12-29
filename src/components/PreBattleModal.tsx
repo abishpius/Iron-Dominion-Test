@@ -3,6 +3,7 @@ import { Swords, X } from 'lucide-react';
 import { GameState, SettlementDef } from '../data/types';
 import { FACTIONS } from '../data/factions';
 import { UNITS } from '../data/units';
+import { isAtWarWith, isForeignKingdom } from '../game/systems/SettlementAccess';
 
 interface PreBattleModalProps {
   state: GameState;
@@ -58,9 +59,16 @@ export const PreBattleModal: React.FC<PreBattleModalProps> = ({
             {st.garrison.map((g) => `${g.count}× ${UNITS[g.unitId]?.name || g.unitId}`).join(' · ')}
           </div>
           <div className="pt-1 text-[#5c462e]">
-            Battle Stages: <strong>{stages}</strong> · Reward: <strong>{settlement.conquestGold.toLocaleString()}g, {settlement.conquestXp} XP</strong> · Unlocks {FACTIONS[settlement.faction]?.shortName} recruitment!
+            Battle Stages: <strong>{stages}</strong> · Reward: <strong>{settlement.conquestGold.toLocaleString()}g, {settlement.conquestXp} XP</strong>
+            {settlement.services.includes('barracks') && <> · Unlocks {FACTIONS[settlement.faction]?.shortName} recruitment!</>}
           </div>
         </div>
+
+        {isForeignKingdom(state, settlement.id) && !isAtWarWith(state, st.owner) && (
+          <p className="text-xs font-bold text-[#9f2b1c]">
+            Conquering this settlement starts a war with {ownerDef.name}. You won't be able to visit any of its other settlements, only assault them.
+          </p>
+        )}
 
         <div className="flex justify-end gap-2 pt-2">
           <button onClick={onCancel} className="btn-medieval px-4 py-2 text-xs cursor-pointer">

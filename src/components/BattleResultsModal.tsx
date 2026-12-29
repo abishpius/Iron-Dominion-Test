@@ -75,7 +75,7 @@ export const BattleResultsModal: React.FC<BattleResultsModalProps> = ({
               )}
               {summary.settlementConquered && (
                 <div className="text-[#9e6e18] font-bold">
-                  Settlement Conquered: {summary.settlementConquered}! Regional troops &amp; income unlocked!
+                  Settlement Conquered: {summary.settlementConquered}! Its taxes are now yours.
                 </div>
               )}
             </div>
@@ -102,7 +102,7 @@ export const BattleResultsModal: React.FC<BattleResultsModalProps> = ({
 
           {summary.questUpdates.length > 0 && (
             <div className="parchment-inset p-3 space-y-1">
-              <div className="font-bold" style={{ fontFamily: 'var(--font-display)' }}>Quest Progress</div>
+              <div className="font-bold" style={{ fontFamily: 'var(--font-display)' }}>Campaign Updates</div>
               {summary.questUpdates.map((u, i) => (
                 <div key={i} className="text-[#2e6b3f]">{u}</div>
               ))}

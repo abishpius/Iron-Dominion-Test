@@ -17,7 +17,7 @@ import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDaily
 import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
-import { canUseBarracks, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
+import { canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
 import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
@@ -525,6 +525,27 @@ test('Taverns hire out one of each mercenary per day, at double price abroad', (
   assert.ok(recruitAt(hired, 'westmill', 'merc_veteran', 1).error);
   assert.equal(recruitAt(hired, 'westmill', 'merc_crossbow', 1).error, undefined);
   assert.equal(recruitAt(restUntilTomorrow(hired), 'oakford', 'merc_veteran', 1).error, undefined);
+});
+
+test('Conquering a kingdom settlement closes the rest of that kingdom', () => {
+  const state = { ...newState(), gold: 9000 };
+  const visiting = payEntryFee(state, 'mizuhara')!;
+  assert.equal(canEnterFreely(visiting, 'mizuhara'), true);
+
+  const war = transferSettlementOwnership(visiting, 'willowrest', 'player', false);
+  assert.equal(isAtWarWith(war, 'shogunate'), true);
+  for (const s of SETTLEMENTS) assert.equal(isHostileSettlement(war, s.id), s.faction === 'shogunate' && s.id !== 'willowrest', s.id);
+  assert.equal(canEnterFreely(war, 'willowrest'), true);
+  assert.equal(canEnterFreely(war, 'mizuhara'), false); // even though today was paid for
+  assert.equal(payEntryFee(war, 'jade_throne'), null);
+  assert.equal(canEnterFreely(transferSettlementOwnership(war, 'mizuhara', 'player', false), 'mizuhara'), true);
+
+  // Taking land from the hero's own kingdom, free settlements or outlaws starts no war
+  for (const id of ['highbrook', 'westmill', 'iron_pass']) {
+    const after = transferSettlementOwnership(state, id, 'player', false);
+    assert.ok(!SETTLEMENTS.some((s) => isHostileSettlement(after, s.id)), id);
+  }
+  assert.equal(isAtWarWith(createNewGamePlusState(war), 'shogunate'), false);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

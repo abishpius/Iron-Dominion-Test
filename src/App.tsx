@@ -67,7 +67,7 @@ import {
   transferSettlementOwnership,
 } from './game/systems/ConquestSystem';
 import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
-import { getEntryFee, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
+import { canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
 import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
 import { autoSave, listSaves, loadGame, saveGame } from './persistence/saveDb';
@@ -101,7 +101,7 @@ function IronAndDominionApp() {
   const stateRef = useRef<GameState | null>(null);
   stateRef.current = gameState;
 
-  // Settlement whose guards are asking for the entry fee
+  // Settlement whose guards are stopping the hero
   const [gateSettlementId, setGateSettlementId] = useState<string | null>(null);
   const gateRef = useRef<string | null>(null);
   gateRef.current = gateSettlementId;
@@ -292,7 +292,11 @@ function IronAndDominionApp() {
       // Settlement conquest
       if (cfg.settlementId && !cfg.isChampionDuel) {
         const stDef = SETTLEMENT_MAP[cfg.settlementId];
+        const wasAtWar = isAtWarWith(next, stDef.faction);
         next = transferSettlementOwnership(next, cfg.settlementId, 'player', false);
+        if (!wasAtWar && isAtWarWith(next, stDef.faction)) {
+          questUpdates.push(`${FACTIONS[stDef.faction].name} is now at war with you. Its settlements have closed their gates.`);
+        }
         settlementConquered = stDef?.name;
         const pq = progressQuests(next, { kind: 'conquer', settlementId: cfg.settlementId });
         next = pq.state;
@@ -496,7 +500,7 @@ function IronAndDominionApp() {
 
   // Enter settlement helper
   const enterSettlement = useCallback((sid: string) => {
-    if (stateRef.current && getEntryFee(stateRef.current, sid) > 0) {
+    if (stateRef.current && !canEnterFreely(stateRef.current, sid)) {
       setGameState((prev) =>
         prev ? { ...prev, travelTargetX: null, travelTargetY: null, travelTargetSettlementId: null, travelEtaSec: 0 } : prev
       );
@@ -792,7 +796,7 @@ function IronAndDominionApp() {
   // Also stops a visitor already inside once the day they paid for is over
   const gateSettlement = gateSettlementId
     ? SETTLEMENT_MAP[gateSettlementId]
-    : gameState && activeTab === 'town' && currentSettlement && getEntryFee(gameState, currentSettlement.id) > 0
+    : gameState && activeTab === 'town' && currentSettlement && !canEnterFreely(gameState, currentSettlement.id)
     ? currentSettlement
     : null;
   const leaveGate = () => {
@@ -1515,12 +1519,13 @@ function IronAndDominionApp() {
               />
             )}
 
-            {/* Entry fee for another kingdom's settlement */}
+            {/* Entry fee or closed gates at another kingdom's settlement */}
             {gateSettlement && !battleSummary && (
               <CityGateModal
                 state={gameState}
                 settlement={gateSettlement}
                 fee={getEntryFee(gameState, gateSettlement.id)}
+                hostile={isHostileSettlement(gameState, gateSettlement.id)}
                 onPay={() => {
                   const paid = payEntryFee(gameState, gateSettlement.id);
                   if (!paid) return;

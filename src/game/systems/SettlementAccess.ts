@@ -1,5 +1,5 @@
-import { GameState } from '../../data/types';
-import { SETTLEMENT_MAP } from '../../data/settlements';
+import { FactionId, GameState } from '../../data/types';
+import { SETTLEMENT_MAP, SETTLEMENTS } from '../../data/settlements';
 import { UNITS } from '../../data/units';
 import { addUnitsToArmy, getArmyCapacity, getRecruitmentCost, getUsedCapacity } from './ArmySystem';
 import { canAfford, spendGold } from './EconomySystem';
@@ -18,6 +18,22 @@ export function isForeignKingdom(state: GameState, settlementId: string): boolea
   return Boolean(owner) && !['player', 'neutral', 'bandits', state.hero.faction].includes(owner);
 }
 
+/** Conquering any settlement of another kingdom puts the hero at war with all of it. */
+export function isAtWarWith(state: GameState, faction: FactionId): boolean {
+  if (['player', 'neutral', 'bandits', state.hero.faction].includes(faction)) return false;
+  return SETTLEMENTS.some((s) => s.faction === faction && state.settlements[s.id]?.owner === 'player');
+}
+
+/** A settlement of a kingdom at war with the hero: it can be assaulted but not visited. */
+export function isHostileSettlement(state: GameState, settlementId: string): boolean {
+  const owner = state.settlements[settlementId]?.owner;
+  return Boolean(owner) && isAtWarWith(state, owner);
+}
+
+export function canEnterFreely(state: GameState, settlementId: string): boolean {
+  return !isHostileSettlement(state, settlementId) && getEntryFee(state, settlementId) === 0;
+}
+
 /** What the hero must pay to enter now: 0 if entry is free or already paid for today. */
 export function getEntryFee(state: GameState, settlementId: string): number {
   if (!isForeignKingdom(state, settlementId) || state.debug.freePurchases) return 0;
@@ -25,8 +41,9 @@ export function getEntryFee(state: GameState, settlementId: string): number {
   return ENTRY_FEES[SETTLEMENT_MAP[settlementId]?.difficulty ?? 1];
 }
 
-/** Pays for the rest of the day, or returns null if the hero cannot afford it. */
+/** Pays for the rest of the day, or returns null if the hero cannot afford it or is not let in. */
 export function payEntryFee(state: GameState, settlementId: string): GameState | null {
+  if (isHostileSettlement(state, settlementId)) return null;
   const fee = getEntryFee(state, settlementId);
   if (!canAfford(state, fee)) return null;
   return {

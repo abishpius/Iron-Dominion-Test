@@ -4,6 +4,9 @@ import { DifficultyMode, FactionId, HeroAppearance, WorldActivityMode } from '..
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
 import { HERO_ARCHETYPES } from '../data/characters';
 import { SETTLEMENTS } from '../data/settlements';
+import { UNITS } from '../data/units';
+import { describeDifficulty, DIFFICULTY_LABELS } from '../game/systems/DifficultySystem';
+import { describeWorldActivity, WORLD_ACTIVITY_LABELS } from '../game/systems/WorldEventSystem';
 import { GAME_ASSETS } from '../game/assets';
 
 interface CharacterCreationProps {
@@ -282,27 +285,31 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({ onBack, on
                   <label className="block text-xs font-semibold text-[#4a3824] mb-1">Difficulty</label>
                   <select
                     value={difficulty}
+                    aria-label="Difficulty"
+                    aria-describedby="difficulty-info"
                     onChange={(e) => setDifficulty(e.target.value as DifficultyMode)}
                     className="w-full px-2 py-1.5 text-xs bg-[#faf3e2] border border-[#8c704a] text-[#291e14]"
                   >
-                    <option value="casual">Casual</option>
-                    <option value="normal">Normal</option>
-                    <option value="veteran">Veteran</option>
-                    <option value="warlord">Warlord</option>
-                    <option value="hardcore">Hardcore</option>
+                    {Object.entries(DIFFICULTY_LABELS).map(([id, label]) => (
+                      <option key={id} value={id}>{label}</option>
+                    ))}
                   </select>
+                  <p id="difficulty-info" className="mt-1 text-[11px] leading-snug text-[#5c462e]">{describeDifficulty(difficulty)}</p>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#4a3824] mb-1">World Activity</label>
                   <select
                     value={worldMode}
+                    aria-label="World Activity"
+                    aria-describedby="world-activity-info"
                     onChange={(e) => setWorldMode(e.target.value as WorldActivityMode)}
                     className="w-full px-2 py-1.5 text-xs bg-[#faf3e2] border border-[#8c704a] text-[#291e14]"
                   >
-                    <option value="classic">Classic</option>
-                    <option value="living">Living World</option>
-                    <option value="warlord">Warlord</option>
+                    {Object.entries(WORLD_ACTIVITY_LABELS).map(([id, label]) => (
+                      <option key={id} value={id}>{label}</option>
+                    ))}
                   </select>
+                  <p id="world-activity-info" className="mt-1 text-[11px] leading-snug text-[#5c462e]">{describeWorldActivity(worldMode)}</p>
                 </div>
               </div>
             </div>
@@ -316,8 +323,8 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({ onBack, on
               </div>
               <div className="text-[#4a3824]">
                 <div className="font-bold text-[#291e14]">{heroName || selectedArchetype.name}</div>
-                <div>Starting Army: {selectedArchetype.startingUnits.map((u) => `${u.count}x`).join(' + ')} troops</div>
-                <div>Difficulty: {difficulty} · {worldMode}</div>
+                <div>Starting Army: {selectedArchetype.startingUnits.map((u) => `${u.count} ${UNITS[u.unitId]?.name ?? 'troops'}`).join(' + ')}</div>
+                <div>Difficulty: {DIFFICULTY_LABELS[difficulty]} · World: {WORLD_ACTIVITY_LABELS[worldMode]}</div>
               </div>
             </div>
           </div>

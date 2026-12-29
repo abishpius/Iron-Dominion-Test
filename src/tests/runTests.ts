@@ -14,9 +14,10 @@ import {
   transferSettlementOwnership,
 } from '../game/systems/ConquestSystem';
 import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, spendGold } from '../game/systems/EconomySystem';
-import { getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
+import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
-import { respawnWorldArmies } from '../game/systems/WorldEventSystem';
+import { advanceTravelTime, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
+import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
 import { DifficultyMode, SAVE_VERSION } from '../data/types';
@@ -435,6 +436,29 @@ test('Shields are stowed while the weapon in hand needs both hands', () => {
     assert.deepEqual(stats, computeHeroStats({ ...without, equipment: { ...without.equipment, primaryWeapon } }));
   }
   for (const u of UNIT_LIST) assert.ok(!(u.hasShield && isTwoHandedMelee(u.weaponType)), `${u.id} has a shield and a two-handed weapon`);
+});
+
+test('Campaign rule descriptions match the real numbers', () => {
+  assert.equal(describeDifficulty('casual'), 'Enemies have 22% less health and damage. Losing a battle costs 12% of your gold.');
+  assert.equal(describeDifficulty('normal'), 'Enemies have standard health and damage. Losing a battle costs 12% of your gold.');
+  assert.equal(describeDifficulty('hardcore'), 'Enemies have 40% more health and damage. Losing a battle costs 40% of your gold.');
+  assert.match(describeWorldActivity('classic'), /slowly.*about 8 days/);
+  assert.match(describeWorldActivity('living'), /quickly.*about 5 days/);
+  assert.match(describeWorldActivity('warlord'), /very quickly.*about 3 days/);
+});
+
+test('Travel time adds up to days across stops and saves', () => {
+  let state = newState();
+  const town = SETTLEMENTS[0].id;
+  state = transferSettlementOwnership(state, town, 'player', false);
+  const tax = state.settlements[town].taxPending;
+  state = advanceTravelTime(state, TRAVEL_SECONDS_PER_DAY * 0.6);
+  assert.equal(state.day, 1);
+  state = migrateSave(JSON.parse(JSON.stringify(state)))!;
+  state = advanceTravelTime(state, TRAVEL_SECONDS_PER_DAY * 0.6);
+  assert.equal(state.day, 2);
+  assert.ok(Math.abs(state.dayProgressSec! - TRAVEL_SECONDS_PER_DAY * 0.2) < 1e-9);
+  assert.ok(state.settlements[town].taxPending > tax);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

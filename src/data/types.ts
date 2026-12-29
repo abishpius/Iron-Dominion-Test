@@ -640,6 +640,7 @@ export interface GameState {
   difficulty: DifficultyMode;
   worldMode: WorldActivityMode;
   day: number;
+  dayProgressSec?: number; // travel time counted towards the next day
   hour: number;
   gold: number;
   iron: number;

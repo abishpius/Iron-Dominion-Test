@@ -44,9 +44,13 @@ export function migrateSave(input: unknown): GameState | null {
     settlements[id] = { ...fresh, ...old, upgrades: { ...fresh.upgrades, ...old.upgrades } };
   }
 
+  // Older saves did not store the home settlement, but it is always the first discovered location
+  const homeSettlementId = [save.homeSettlementId, save.discoveredLocations?.[0]].find((id) => id in settlements);
+
   return {
     ...base,
     ...save,
+    homeSettlementId: homeSettlementId ?? base.homeSettlementId,
     version: SAVE_VERSION,
     hero: {
       ...base.hero,

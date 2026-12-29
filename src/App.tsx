@@ -44,9 +44,6 @@ import {
   addUnitsToArmy,
   applyFormationPreset,
   canFitPromotion,
-  getArmyCapacity,
-  getRecruitmentCost,
-  getUsedCapacity,
   promoteStack,
 } from './game/systems/ArmySystem';
 import {
@@ -70,7 +67,7 @@ import {
   transferSettlementOwnership,
 } from './game/systems/ConquestSystem';
 import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
-import { getRecruitPriceMultiplier, getRecruitStartingXp } from './game/systems/SettlementUpgrades';
+import { getEntryFee, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
 import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
 import { autoSave, listSaves, loadGame, saveGame } from './persistence/saveDb';
@@ -80,6 +77,7 @@ import { GameErrorBoundary } from './components/GameErrorBoundary';
 import { TitleScreen } from './components/TitleScreen';
 import { CharacterCreation } from './components/CharacterCreation';
 import { GameHUD } from './components/GameHUD';
+import { CityGateModal } from './components/CityGateModal';
 import { TownPanel } from './components/TownPanel';
 import { BattleHUD } from './components/BattleHUD';
 import { CharacterPanel } from './components/CharacterPanel';
@@ -102,6 +100,11 @@ function IronAndDominionApp() {
   const [gameState, setGameState] = useState<GameState | null>(null);
   const stateRef = useRef<GameState | null>(null);
   stateRef.current = gameState;
+
+  // Settlement whose guards are asking for the entry fee
+  const [gateSettlementId, setGateSettlementId] = useState<string | null>(null);
+  const gateRef = useRef<string | null>(null);
+  gateRef.current = gateSettlementId;
 
   const [prefs, setPrefs] = useState<GamePreferences>(() => loadPreferences());
   const [hasSaves, setHasSaves] = useState(false);
@@ -493,6 +496,14 @@ function IronAndDominionApp() {
 
   // Enter settlement helper
   const enterSettlement = useCallback((sid: string) => {
+    if (stateRef.current && getEntryFee(stateRef.current, sid) > 0) {
+      setGameState((prev) =>
+        prev ? { ...prev, travelTargetX: null, travelTargetY: null, travelTargetSettlementId: null, travelEtaSec: 0 } : prev
+      );
+      setGateSettlementId(sid);
+      return;
+    }
+    setGateSettlementId(null);
     setGameState((prev) => {
       if (!prev) return prev;
       let next: GameState = {
@@ -535,7 +546,7 @@ function IronAndDominionApp() {
         heldKeys.add(code);
       } else if ((code === 'KeyF' || code === 'Enter') && !e.repeat) {
         const cur = stateRef.current;
-        if (!cur || cur.activeEncounter) return;
+        if (!cur || cur.activeEncounter || gateRef.current) return;
         const near = SETTLEMENTS.reduce((best, s) =>
           Math.hypot(s.x - cur.playerX, s.y - cur.playerY) <
           Math.hypot(best.x - cur.playerX, best.y - cur.playerY)
@@ -564,7 +575,7 @@ function IronAndDominionApp() {
       last = now;
       const cur = stateRef.current;
 
-      if (cur && !cur.activeEncounter) {
+      if (cur && !cur.activeEncounter && !gateRef.current) {
         const travelSpeed = cur.hero.isMounted && cur.hero.equipment.mount ? 0.085 : 0.06;
 
         let kx = 0;
@@ -778,6 +789,17 @@ function IronAndDominionApp() {
   };
 
   const currentSettlement = gameState?.currentSettlementId ? SETTLEMENT_MAP[gameState.currentSettlementId] : null;
+  // Also stops a visitor already inside once the day they paid for is over
+  const gateSettlement = gateSettlementId
+    ? SETTLEMENT_MAP[gateSettlementId]
+    : gameState && activeTab === 'town' && currentSettlement && getEntryFee(gameState, currentSettlement.id) > 0
+    ? currentSettlement
+    : null;
+  const leaveGate = () => {
+    setGateSettlementId(null);
+    setGameState((p) => (p ? { ...p, currentSettlementId: null } : p));
+    setActiveTab('world');
+  };
   const preBattleSettlement = preBattleSettlementId ? SETTLEMENT_MAP[preBattleSettlementId] : null;
 
   return (
@@ -852,7 +874,7 @@ function IronAndDominionApp() {
               )}
 
               {/* Town Interactive Panel Overlay */}
-              {activeTab === 'town' && currentSettlement && (
+              {activeTab === 'town' && currentSettlement && !gateSettlement && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 bg-black/30 z-20">
                   <TownPanel
                     state={gameState}
@@ -885,23 +907,12 @@ function IronAndDominionApp() {
                       showToast(`New contract posted: ${q.title}`);
                     }}
                     onRecruit={(uid, qty) => {
-                      setGameState((p) => {
-                        if (!p) return p;
-                        const def = UNITS[uid];
-                        const cost = getRecruitmentCost(
-                          uid,
-                          qty,
-                          getRecruitPriceMultiplier(p, currentSettlement.id),
-                          p.debug.freeRecruitment
-                        );
-                        if (!canAfford(p, cost)) return p;
-                        if (getUsedCapacity(p.army) + (def?.leadershipCost ?? 1) * qty > getArmyCapacity(p)) {
-                          showToast('Not enough army leadership capacity!');
-                          return p;
-                        }
-                        const paid = spendGold(p, cost);
-                        return { ...paid, army: addUnitsToArmy(paid.army, uid, qty, getRecruitStartingXp(p, currentSettlement.id)) };
-                      });
+                      const result = recruitAt(gameState, currentSettlement.id, uid, qty);
+                      if (result.error) {
+                        showToast(result.error);
+                        return;
+                      }
+                      setGameState(result.state);
                       SoundEngine.playCoin();
                       showToast(`Recruited ${qty}× ${UNITS[uid]?.name}`);
                     }}
@@ -1468,6 +1479,7 @@ function IronAndDominionApp() {
                     const def = SETTLEMENT_MAP[sid];
                     if (!def) return;
                     setGameState((p) => (p ? { ...p, playerX: def.x, playerY: def.y, currentSettlementId: sid } : p));
+                    setActiveBuilding('town_hall');
                     setActiveTab('town');
                   }}
                   onConquerSettlement={(sid) => {
@@ -1499,6 +1511,28 @@ function IronAndDominionApp() {
                 onAssault={() => {
                   autoSave(gameState).catch(() => {});
                   startSettlementAssault(preBattleSettlement.id, 1);
+                }}
+              />
+            )}
+
+            {/* Entry fee for another kingdom's settlement */}
+            {gateSettlement && !battleSummary && (
+              <CityGateModal
+                state={gameState}
+                settlement={gateSettlement}
+                fee={getEntryFee(gameState, gateSettlement.id)}
+                onPay={() => {
+                  const paid = payEntryFee(gameState, gateSettlement.id);
+                  if (!paid) return;
+                  stateRef.current = paid;
+                  setGameState(paid);
+                  enterSettlement(gateSettlement.id);
+                  SoundEngine.playCoin();
+                }}
+                onLeave={leaveGate}
+                onAssault={() => {
+                  leaveGate();
+                  setPreBattleSettlementId(gateSettlement.id);
                 }}
               />
             )}

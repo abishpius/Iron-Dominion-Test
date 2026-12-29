@@ -659,6 +659,9 @@ export interface GameState {
   quests: QuestState[];
   discoveredLocations: string[];
   currentSettlementId: string | null;
+  homeSettlementId: string; // where the campaign started; its barracks always serve the hero
+  entryPasses?: Record<string, number>; // day the entry fee was last paid, by settlement
+  tavernHires?: Record<string, number>; // day each mercenary type was last hired
   playerX: number; // normalized world coords 0..1
   playerY: number;
   travelTargetX: number | null;

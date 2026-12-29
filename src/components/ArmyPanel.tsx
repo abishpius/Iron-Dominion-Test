@@ -144,7 +144,7 @@ export const ArmyPanel: React.FC<ArmyPanelProps> = ({
           </h3>
           {state.army.length === 0 ? (
             <div className="parchment-inset p-4 text-xs text-[#59442b]">
-              Your banner has no soldiers yet. Visit any settlement Barracks or Tavern to recruit troops.
+              Your banner has no soldiers yet. Recruit at the Barracks of your home or conquered settlements, or hire mercenaries in any Tavern.
             </div>
           ) : (
             <div className="space-y-2">

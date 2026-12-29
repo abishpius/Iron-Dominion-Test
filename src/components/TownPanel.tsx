@@ -20,7 +20,6 @@ import {
 import {
   getArmyCapacity,
   getRankForXp,
-  getRecruitmentCost,
   getUsedCapacity,
 } from '../game/systems/ArmySystem';
 import {
@@ -32,7 +31,9 @@ import {
   isConqueredTown,
 } from '../game/systems/EconomySystem';
 import { getNgPlusTroopCostMult } from '../game/systems/ConquestSystem';
-import { getRecruitPriceMultiplier, getRecruitStartingXp, UPGRADE_EFFECTS } from '../game/systems/SettlementUpgrades';
+import { getRecruitStartingXp, UPGRADE_EFFECTS } from '../game/systems/SettlementUpgrades';
+import { SETTLEMENT_MAP } from '../data/settlements';
+import { canUseBarracks, getRecruitCostAt, isForeignKingdom, isTavernUnitHiredToday, TAVERN_UNITS } from '../game/systems/SettlementAccess';
 import { needsBothHands } from '../game/systems/BlockSystem';
 import { canPostContract } from '../game/systems/QuestSystem';
 import { getRelationLabel } from '../game/systems/FactionSystem';
@@ -82,7 +83,8 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
   const conquered = isConqueredTown(state, settlement.id);
   const ngPlusCycle = state.newGamePlus ?? 0;
   const ngTroopMult = getNgPlusTroopCostMult(ngPlusCycle);
-  const effectiveRecruitMult = getRecruitPriceMultiplier(state, settlement.id);
+  const barracksOpen = canUseBarracks(state, settlement.id);
+  const isForeign = isForeignKingdom(state, settlement.id);
   const recruitRank = getRankForXp(getRecruitStartingXp(state, settlement.id));
   const [selectedSmithItem, setSelectedSmithItem] = useState<string>('');
   const [selectedRune, setSelectedRune] = useState<string>(RUNE_LIST[0].id);
@@ -230,7 +232,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                     ['market', 'Market', st.upgrades.market, 450],
                     ['fortifications', 'Walls', st.upgrades.fortifications, 600],
                     ['eliteHall', 'Elite Hall', st.upgrades.eliteHall, 900],
-                  ] as const).map(([key, label, lvl, base]) => {
+                  ] as const).filter(([key]) => settlement.services.includes('barracks') || (key !== 'barracks' && key !== 'eliteHall')).map(([key, label, lvl, base]) => {
                     const cost = applyTownDiscount(base * (lvl + 1), state, settlement.id, state.debug.freePurchases);
                     return (
                       <button
@@ -333,10 +335,15 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
               </span>
               <span className="font-mono font-bold">Capacity: {usedCap} / {maxCap}</span>
             </div>
+            {!barracksOpen && (
+              <div className="parchment-inset p-3 text-xs font-bold text-[#9f2b1c]">
+                These troops won't follow you yet. You can recruit in {SETTLEMENT_MAP[state.homeSettlementId]?.name}, your home, and in any settlement you conquer.
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
               {recruitList.map((u) => {
-                const cost1 = getRecruitmentCost(u.id, 1, effectiveRecruitMult, state.debug.freeRecruitment);
-                const cost5 = getRecruitmentCost(u.id, 5, effectiveRecruitMult, state.debug.freeRecruitment);
+                const cost1 = getRecruitCostAt(state, settlement.id, u.id, 1);
+                const cost5 = getRecruitCostAt(state, settlement.id, u.id, 5);
                 const canFit1 = usedCap + u.leadershipCost <= maxCap;
                 const canFit5 = usedCap + u.leadershipCost * 5 <= maxCap;
                 return (
@@ -357,14 +364,14 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         onClick={() => props.onRecruit(u.id, 1)}
-                        disabled={!canFit1 || !canAfford(state, cost1)}
+                        disabled={!barracksOpen || !canFit1 || !canAfford(state, cost1)}
                         className="btn-gold px-2.5 py-1.5 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                       >
                         +1 ({cost1}g)
                       </button>
                       <button
                         onClick={() => props.onRecruit(u.id, 5)}
-                        disabled={!canFit5 || !canAfford(state, cost5)}
+                        disabled={!barracksOpen || !canFit5 || !canAfford(state, cost5)}
                         className="btn-medieval px-2 py-1.5 text-[11px] font-bold cursor-pointer whitespace-nowrap"
                       >
                         +5 ({cost5}g)
@@ -573,10 +580,15 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                 Rest until tomorrow ({restCost}g)
               </button>
             </div>
+            <p className="text-xs text-[#4a3824]">
+              You can hire one of each mercenary per day.
+              {isForeign && ' They charge double in another kingdom.'}
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {['merc_veteran', 'merc_crossbow'].map((uid) => {
+              {TAVERN_UNITS.map((uid) => {
                 const u = UNITS[uid];
-                const cost = getRecruitmentCost(uid, 1, effectiveRecruitMult, state.debug.freeRecruitment);
+                const cost = getRecruitCostAt(state, settlement.id, uid, 1);
+                const hired = isTavernUnitHiredToday(state, uid);
                 const canFit = usedCap + u.leadershipCost <= maxCap;
                 return (
                   <div key={uid} className="parchment-inset p-3 flex items-center justify-between gap-3">
@@ -586,10 +598,10 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                     </div>
                     <button
                       onClick={() => props.onRecruit(uid, 1)}
-                      disabled={!canFit || !canAfford(state, cost)}
+                      disabled={hired || !canFit || !canAfford(state, cost)}
                       className="btn-gold px-3 py-1.5 text-xs font-bold cursor-pointer shrink-0"
                     >
-                      Hire ({cost}g)
+                      {hired ? 'Hired today' : `Hire (${cost}g)`}
                     </button>
                   </div>
                 );

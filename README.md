@@ -21,6 +21,10 @@ Run automated system tests:
 npm test
 ```
 
+## Publishing
+
+Every push to `main` runs the tests, builds the game and publishes it to GitHub Pages (`.github/workflows/pages.yml`). In the repository settings, set **Pages > Source** to **GitHub Actions**.
+
 ## Controls (Real-Time Combat)
 
 | Input | Action |

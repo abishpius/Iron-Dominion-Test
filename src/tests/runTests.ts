@@ -18,6 +18,9 @@ import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '.
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
+import { getKingdomAt } from '../game/systems/KingdomRegions';
+import { buildScore, chordToMidi, parseMelody } from '../game/audio/music/score';
+import { SONGS } from '../game/audio/music/songs';
 import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
@@ -552,6 +555,43 @@ test('Every hero opens the Skills page on a tree they start with', () => {
   for (const a of HERO_ARCHETYPES) {
     assert.ok(a.startingSkills.some((id) => SKILLS[id].tree === a.mainSkillTree), a.id);
   }
+});
+
+test('Every kingdom has a well-formed song of its own', () => {
+  for (const f of PLAYABLE_FACTIONS) assert.ok(f in SONGS, f);
+  for (const [id, song] of Object.entries(SONGS)) {
+    for (const [name, theme] of Object.entries(song.themes)) {
+      const bars = parseMelody(theme.melody);
+      const chords = theme.chords.split(' ');
+      assert.equal(bars.length, chords.length, `${id} ${name}`);
+      bars.forEach((bar, i) => {
+        assert.equal(bar.reduce((sum, n) => sum + n.beats, 0), song.beatsPerBar, `${id} ${name} bar ${i + 1}`);
+        const tones = chordToMidi(chords[i], 4).map((m) => m % 12);
+        assert.ok(tones.includes(bar[0].midi! % 12), `${id} ${name} bar ${i + 1} starts off its chord`);
+      });
+    }
+    const score = buildScore(song);
+    assert.ok(score.events.every((e) => Number.isFinite(e.beat) && e.beat >= 0 && e.beat < score.beats), id);
+  }
+});
+
+test('Map regions follow the nearest kingdom without flickering at borders', () => {
+  for (const s of SETTLEMENTS) {
+    if (PLAYABLE_FACTIONS.includes(s.faction)) assert.equal(getKingdomAt(s.x, s.y), s.faction, s.id);
+    else assert.ok(PLAYABLE_FACTIONS.includes(getKingdomAt(s.x, s.y)), s.id);
+  }
+  // Walk from one capital to another, stepping back and forth at the border
+  const [a, b] = ['crownspire', 'grand_portus'].map((id) => SETTLEMENTS.find((s) => s.id === id)!);
+  let current = getKingdomAt(a.x, a.y);
+  let changes = 0;
+  for (let i = 0; i <= 200; i++) {
+    const t = Math.min(1, i / 200 + (i % 2 ? 0.004 : 0));
+    const now = getKingdomAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, current);
+    if (now !== current) changes++;
+    current = now;
+  }
+  assert.equal(current, 'merchant');
+  assert.ok(changes <= 2, `changed ${changes} times`);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

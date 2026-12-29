@@ -198,7 +198,7 @@ export class BattleScene extends Phaser.Scene {
 
   create(): void {
     SoundEngine.unlock();
-    SoundEngine.startMusic('battle');
+    SoundEngine.playBattleMusic();
 
     this.drawBattlefieldBackdrop();
     this.projectiles = new ProjectilePool(this, 140);
@@ -1606,7 +1606,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.finished) return;
     this.finished = true;
     this.projectiles?.destroy();
-    SoundEngine.startMusic('calm');
+    SoundEngine.endBattleMusic();
     if (victory) SoundEngine.playVictory();
 
     // Tally surviving allied stacks

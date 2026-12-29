@@ -1,11 +1,12 @@
-// Synthesized local Web Audio FX & gentle medieval lute ambience (zero network dependencies)
+import { MusicPlayer } from './music/MusicPlayer';
+import type { KingdomId } from './music/songs';
+
+// Synthesized local Web Audio FX and music (zero network dependencies)
 class SoundEngineClass {
   private ctx: AudioContext | null = null;
   private sfxVolume = 0.6;
-  private musicVolume = 0.35;
-  private musicTimer: number | null = null;
-  private musicMode: 'none' | 'calm' | 'battle' = 'none';
-  private stepIdx = 0;
+  private music = new MusicPlayer(() => this.ctx);
+  private kingdom: KingdomId | null = null;
   private lastHitSound = 0;
 
   private ensureContext(): AudioContext | null {
@@ -22,12 +23,29 @@ class SoundEngineClass {
   }
 
   setVolumes(music: number, sfx: number): void {
-    this.musicVolume = Math.max(0, Math.min(1, music));
+    this.music.setVolume(Math.max(0, Math.min(1, music)));
     this.sfxVolume = Math.max(0, Math.min(1, sfx));
   }
 
   unlock(): void {
     this.ensureContext();
+  }
+
+  /** Browsers only allow sound after a click or key press, and it should stop while the game is hidden. */
+  attachToPage(): () => void {
+    const unlock = () => this.unlock();
+    const onVisibility = () => {
+      if (document.hidden) this.ctx?.suspend().catch(() => {});
+      else if (this.ctx) this.ensureContext();
+    };
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }
 
   playSwordClash(heavy = false): void {
@@ -165,51 +183,25 @@ class SoundEngineClass {
     osc.stop(t + 0.22);
   }
 
-  startMusic(mode: 'calm' | 'battle'): void {
-    if (this.musicMode === mode) return;
-    this.stopMusic();
-    this.musicMode = mode;
-    this.stepIdx = 0;
-    const calmNotes = [293.66, 329.63, 349.23, 440, 349.23, 329.63, 261.63, 293.66];
-    const battleNotes = [146.83, 146.83, 174.61, 146.83, 220, 196, 174.61, 164.81];
-    const interval = mode === 'battle' ? 280 : 620;
+  /** Plays the theme of the kingdom the hero is in; keeps going if it is already playing. */
+  playKingdomMusic(kingdom: KingdomId): void {
+    this.kingdom = kingdom;
+    this.music.play(kingdom);
+  }
 
-    this.musicTimer = window.setInterval(() => {
-      if (this.musicVolume <= 0.01) return;
-      const ctx = this.ctx;
-      if (!ctx || ctx.state !== 'running') return;
-      const t = ctx.currentTime;
-      const notes = mode === 'battle' ? battleNotes : calmNotes;
-      const freq = notes[this.stepIdx % notes.length];
-      this.stepIdx++;
+  playBattleMusic(): void {
+    this.music.play('battle');
+  }
 
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = mode === 'battle' ? 'sawtooth' : 'triangle';
-      osc.frequency.setValueAtTime(freq, t);
-
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.value = mode === 'battle' ? 420 : 900;
-
-      const vol = this.musicVolume * (mode === 'battle' ? 0.065 : 0.055);
-      gain.gain.setValueAtTime(vol, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + (mode === 'battle' ? 0.26 : 0.55));
-
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.6);
-    }, interval);
+  /** Returns to the kingdom theme that was playing before the battle, if there was one. */
+  endBattleMusic(): void {
+    if (this.kingdom) this.music.play(this.kingdom);
+    else this.music.stop();
   }
 
   stopMusic(): void {
-    if (this.musicTimer !== null) {
-      clearInterval(this.musicTimer);
-      this.musicTimer = null;
-    }
-    this.musicMode = 'none';
+    this.kingdom = null;
+    this.music.stop();
   }
 }
 

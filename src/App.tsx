@@ -66,6 +66,8 @@ import {
   isWorldConquered,
   transferSettlementOwnership,
 } from './game/systems/ConquestSystem';
+import { getKingdomAt } from './game/systems/KingdomRegions';
+import type { KingdomId } from './game/audio/music/songs';
 import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
 import { canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
@@ -128,6 +130,8 @@ function IronAndDominionApp() {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
   }, []);
+
+  useEffect(() => SoundEngine.attachToPage(), []);
 
   // Init saves & audio volumes
   useEffect(() => {
@@ -404,7 +408,6 @@ function IronAndDominionApp() {
     phaserGameRef.current = game;
 
     if (activeTab === 'world') {
-      SoundEngine.startMusic('calm');
       game.scene.add('WorldMapScene', WorldMapScene, true, {
         getState: () => stateRef.current!,
         onSelectSettlement: (sid: string) => {
@@ -463,7 +466,6 @@ function IronAndDominionApp() {
     } else if (activeTab === 'town' && gameState.currentSettlementId) {
       const def = SETTLEMENT_MAP[gameState.currentSettlementId];
       if (def) {
-        SoundEngine.startMusic('calm');
         game.scene.add('TownScene', TownScene, true, {
           settlement: def,
           onSelectBuilding: (b: BuildingType) => setActiveBuilding(b),
@@ -795,6 +797,18 @@ function IronAndDominionApp() {
   };
 
   const currentSettlement = gameState?.currentSettlementId ? SETTLEMENT_MAP[gameState.currentSettlementId] : null;
+  // Each kingdom has its own music, which changes as the hero crosses its border
+  const kingdomRef = useRef<KingdomId | null>(null);
+  if (gameState) {
+    kingdomRef.current = currentSettlement
+      ? getKingdomAt(currentSettlement.x, currentSettlement.y)
+      : getKingdomAt(gameState.playerX, gameState.playerY, kingdomRef.current);
+  }
+  const musicKingdom = screen === 'GAME' && activeTab !== 'battle' ? kingdomRef.current : null;
+  useEffect(() => {
+    if (musicKingdom) SoundEngine.playKingdomMusic(musicKingdom);
+  }, [musicKingdom]);
+
   // Also stops a visitor already inside once the day they paid for is over
   const gateSettlement = gateSettlementId
     ? SETTLEMENT_MAP[gateSettlementId]

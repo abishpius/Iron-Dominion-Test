@@ -18,6 +18,7 @@ import {
 import { BattleUnit } from '../entities/BattleUnit';
 import { ProjectilePool } from '../entities/Projectile';
 import { SpatialGrid } from '../entities/SpatialGrid';
+import { getGuardType, isTwoHandedMelee } from '../systems/BlockSystem';
 import { calculateDamage } from '../systems/CombatSystem';
 import { computeHeroStats, DerivedHeroStats, LAST_STAND_THRESHOLD } from '../systems/CharacterSystem';
 import { getRankForXp, getRankMultipliers, getZoneSpawnAnchor } from '../systems/ArmySystem';
@@ -426,7 +427,7 @@ export class BattleScene extends Phaser.Scene {
         ? 'kettle'
         : 'cap';
     const shieldStyle: 'none' | 'round' | 'kite' | 'tower' | 'buckler' =
-      !shield?.isShield || this.heroStats.activeIsRanged
+      !shield || !this.heroStats.shieldActive
         ? 'none'
         : shield.templateId.includes('tower') || shield.templateId.includes('scutum')
         ? 'tower'
@@ -479,7 +480,8 @@ export class BattleScene extends Phaser.Scene {
       armorPen: this.heroStats.armorPen,
       isRanged: this.heroStats.activeIsRanged,
       isMounted: Boolean(h.isMounted && h.equipment.mount),
-      hasShield: Boolean(h.equipment.offHand?.isShield),
+      hasShield: this.heroStats.shieldActive,
+      isTwoHanded: this.heroStats.activeIsTwoHanded,
       weaponType: this.heroStats.activeWeaponType,
       role: 'elite_guard',
       rank: 'Elite',
@@ -574,6 +576,7 @@ export class BattleScene extends Phaser.Scene {
       isRanged: def.isRanged,
       isMounted: def.isMounted,
       hasShield: def.hasShield,
+      isTwoHanded: isTwoHandedMelee(def.weaponType),
       weaponType: def.weaponType,
       role: def.role,
       rank,
@@ -706,6 +709,10 @@ export class BattleScene extends Phaser.Scene {
     this.hero.attackSpeed = this.heroStats.attackSpeed;
     this.hero.armorPen = this.heroStats.armorPen;
     this.hero.critChance = this.heroStats.critChance;
+    this.hero.armor = this.heroStats.armor;
+    this.hero.blockChance = this.heroStats.blockChance;
+    this.hero.hasShield = this.heroStats.shieldActive;
+    this.hero.isTwoHanded = this.heroStats.activeIsTwoHanded;
     this.rebuildHeroRig();
     this.spawnFloatingText(this.hero.x, this.hero.y - 64, 'Swapped Weapon', '#e6d5b3', 12);
     this.emitHudSnapshot();
@@ -1102,6 +1109,8 @@ export class BattleScene extends Phaser.Scene {
       critChance: attacker.critChance,
       critMultiplier: attacker.isHero ? this.heroStats.critMultiplier : 1.65,
       isBlocked,
+      defenderGuard: getGuardType(defender.hasShield, defender.isTwoHanded),
+      attackerIsTwoHanded: attacker.isTwoHanded && !isRanged,
       isDodged,
       attackerWeapon: attacker.weaponType,
       defenderHasShield: defender.hasShield,

@@ -354,6 +354,7 @@ export interface HeroArchetype {
   startingHelmetTemplate?: string;
   startingMountTemplate?: string;
   startingUnits: { unitId: string; count: number }[];
+  mainSkillTree: SkillTreeId; // tab the Skills page opens on
   startingSkills: string[];
   startingGold: number;
   portraitColor: string;

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Coins, RefreshCw } from 'lucide-react';
+import { HERO_ARCHETYPES } from '../data/characters';
 import { GameState, SkillTreeId } from '../data/types';
 import { SKILL_TREES, SKILLS, SKILL_LIST } from '../data/skills';
 import { checkSkillRequirements } from '../game/systems/ProgressionSystem';
@@ -18,8 +19,10 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
   onAssignActiveSlot,
   onResetSkills,
 }) => {
-  const [tree, setTree] = useState<SkillTreeId>('warrior');
   const h = state.hero;
+  const [tree, setTree] = useState<SkillTreeId>(
+    () => HERO_ARCHETYPES.find((a) => a.id === h.archetypeId)?.mainSkillTree ?? 'warrior'
+  );
   const treeSkills = SKILL_LIST.filter((s) => s.tree === tree).sort((a, b) => a.row - b.row || a.col - b.col);
   const learnedActive = SKILL_LIST.filter((s) => s.kind === 'active' && (h.skills[s.id] ?? 0) > 0);
   const resetCost = 250;

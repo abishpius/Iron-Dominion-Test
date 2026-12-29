@@ -548,4 +548,10 @@ test('Conquering a kingdom settlement closes the rest of that kingdom', () => {
   assert.equal(isAtWarWith(createNewGamePlusState(war), 'shogunate'), false);
 });
 
+test('Every hero opens the Skills page on a tree they start with', () => {
+  for (const a of HERO_ARCHETYPES) {
+    assert.ok(a.startingSkills.some((id) => SKILLS[id].tree === a.mainSkillTree), a.id);
+  }
+});
+
 console.log(`\nALL ${passed} TESTS PASSED.`);

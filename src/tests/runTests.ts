@@ -21,6 +21,7 @@ import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
 import { DifficultyMode, SAVE_VERSION } from '../data/types';
 import { computeHeroStats } from '../game/systems/CharacterSystem';
+import { getActiveSkillPower } from '../game/systems/ActiveSkillPower';
 import { exportSaveJson, parseImportedSaveJson } from '../persistence/saveDb';
 import { createItemInstance } from '../data/items';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
@@ -324,6 +325,27 @@ test('Backstab, Trample, Mounted Archery and Last Stand scale with rank', () => 
   assert.equal(hit(false, false, 0.9), 100);
   assert.equal(hit(true, false, 0.9), 190);
   assert.equal(hit(false, true, 0.9), 380);
+});
+
+test('Every rank of the timed combat abilities makes them stronger', () => {
+  const ids = [
+    'grd_iron_skin', 'grd_shield_wall', 'war_battle_rage', 'rng_rapid_fire', 'cav_cavalry_charge',
+    'cav_thunder_charge', 'cmd_rally', 'cmd_battle_orders', 'cmd_defensive_orders', 'cmd_reinforcement',
+  ];
+  const total = (id: string, rank: number) =>
+    Object.values(getActiveSkillPower({ [id]: rank }))
+      .flatMap((v) => (typeof v === 'number' ? [v] : Object.values(v as object) as number[]))
+      .reduce((a, b) => a + b, 0);
+  for (const id of ids) {
+    assert.ok(SKILLS[id], `Unknown skill ${id}`);
+    for (let rank = 1; rank < SKILLS[id].maxRank; rank++) {
+      assert.ok(total(id, rank + 1) > total(id, rank), `${id} rank ${rank + 1} adds nothing`);
+    }
+  }
+  const max = getActiveSkillPower(Object.fromEntries(ids.map((id) => [id, 5])));
+  assert.ok(max.ironSkinReduction < 0.75);
+  assert.ok(max.thunderCharge.damageMult > max.cavalryCharge.damageMult);
+  assert.deepEqual(getActiveSkillPower({}), getActiveSkillPower(Object.fromEntries(ids.map((id) => [id, 1]))));
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

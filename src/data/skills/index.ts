@@ -226,7 +226,7 @@ export const SKILLS: Record<string, SkillDef> = {
     id: 'cav_thunder_charge', name: 'Thunder Charge', tree: 'cavalry', kind: 'active', maxRank: 5,
     reqLevel: 10, reqSkill: 'cav_trample', reqAttr: { strength: 16 }, energyCost: 34, cooldown: 13,
     description: 'Earth-shaking shockwave charge that stuns and devastates infantry lines.',
-    effectPerRank: '+50% shockwave dmg & stun per rank',
+    effectPerRank: '+50% shockwave dmg & +0.3s stun per rank',
     color: '#754e13', row: 2, col: 1,
   },
 
@@ -234,15 +234,15 @@ export const SKILLS: Record<string, SkillDef> = {
   cmd_rally: {
     id: 'cmd_rally', name: 'Rally', tree: 'commander', kind: 'active', maxRank: 5,
     reqLevel: 1, energyCost: 18, cooldown: 12,
-    description: 'Sound the horn to restore allied morale and grant a brief speed surge.',
-    effectPerRank: '+25 morale & +6% speed for allies per rank',
+    description: 'Sound the horn to grant every allied soldier a surge of speed for 8 seconds.',
+    effectPerRank: '+6% speed for allies per rank',
     color: '#2b736c', row: 0, col: 0,
   },
   cmd_battle_orders: {
     id: 'cmd_battle_orders', name: 'Battle Orders', tree: 'commander', kind: 'active', maxRank: 5,
     reqLevel: 1, energyCost: 24, cooldown: 16,
     description: 'Order an assault, boosting allied damage and attack speed for 9 seconds.',
-    effectPerRank: '+8% allied dmg & speed per rank',
+    effectPerRank: '+8% allied dmg & attack speed per rank',
     color: '#2b736c', row: 0, col: 1,
   },
   cmd_defensive_orders: {

@@ -8,7 +8,7 @@ const RANGED: ReadonlySet<WeaponType> = new Set(['bow', 'crossbow', 'throwing'])
 
 /** Share of damage that still gets through a successful block. */
 const BLOCKED_DAMAGE: Record<GuardType, { normal: number; twoHanded: number }> = {
-  shield: { normal: 0.35, twoHanded: 0.6 },
+  shield: { normal: 0.35, twoHanded: 0.5 },
   twoHanded: { normal: 0.5, twoHanded: 0.75 },
   light: { normal: 0.65, twoHanded: 0.85 },
 };

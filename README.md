@@ -58,7 +58,7 @@ Anti-cavalry spears/polearms deal +45% vs mounted targets; axes/great axes deal 
 
 | Blocking with | vs. one-handed weapons and projectiles | vs. two-handed weapons |
 |---|---|---|
-| Shield | 65% | 40% |
+| Shield | 65% | 50% |
 | Two-handed melee weapon | 50% | 25% |
 | One-handed or ranged weapon, no shield | 35% | 15% |
 

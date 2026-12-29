@@ -407,7 +407,7 @@ test('Block strength depends on the guard and on the attacking weapon', () => {
     weaponDamage: 100, attributeBonus: 0, proficiencyBonus: 0, armorPen: 0, defenderArmor: 0,
     critChance: 0, isBlocked: true, defenderGuard, attackerIsTwoHanded,
   }).finalDamage;
-  assert.deepEqual([blocked('shield', false), blocked('shield', true)], [35, 60]);
+  assert.deepEqual([blocked('shield', false), blocked('shield', true)], [35, 50]);
   assert.deepEqual([blocked('twoHanded', false), blocked('twoHanded', true)], [50, 75]);
   assert.deepEqual([blocked('light', false), blocked('light', true)], [65, 85]);
   assert.equal(getGuardType(true, false), 'shield');

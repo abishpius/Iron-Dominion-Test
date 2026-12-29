@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { calculateDamage } from '../game/systems/CombatSystem';
 import { createNewGamePlusState, createNewGameState } from '../stores/gameStore';
 import { allocateAttribute, checkSkillRequirements, grantHeroXp, upgradeSkill } from '../game/systems/ProgressionSystem';
@@ -592,6 +593,12 @@ test('Map regions follow the nearest kingdom without flickering at borders', () 
   }
   assert.equal(current, 'merchant');
   assert.ok(changes <= 2, `changed ${changes} times`);
+});
+
+test('Every hero has their own battle model', () => {
+  // Read as text: the module needs Phaser, which only loads in a browser
+  const source = readFileSync(new URL('../game/animations/HeroModels.ts', import.meta.url), 'utf8');
+  for (const a of HERO_ARCHETYPES) assert.match(source, new RegExp(`^  ${a.id}: \\{`, 'm'));
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

@@ -8,6 +8,7 @@ import {
 } from '../../data/types';
 import { UNITS } from '../../data/units';
 import { SKILLS } from '../../data/skills';
+import { HERO_ARCHETYPES } from '../../data/characters';
 import { FACTIONS } from '../../data/factions';
 import { GAME_ASSETS } from '../assets';
 import {
@@ -453,6 +454,12 @@ export class BattleScene extends Phaser.Scene {
       isMounted: Boolean(h.isMounted && h.equipment.mount),
       isHero: true,
       side: 'ally' as const,
+      heroModel: {
+        archetypeId: h.archetypeId,
+        gender: h.appearance.gender,
+        hairColor: h.appearance.hairColor,
+        ownHeadwear: !helm || helm.templateId === HERO_ARCHETYPES.find((a) => a.id === h.archetypeId)?.startingHelmetTemplate,
+      },
     };
   }
 

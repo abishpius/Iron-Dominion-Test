@@ -1,4 +1,4 @@
-import { EncounterState, FactionId, GameState, WorldArmyToken } from '../../data/types';
+import { EncounterState, FactionId, GameState, WorldActivityMode, WorldArmyToken } from '../../data/types';
 import { SETTLEMENTS } from '../../data/settlements';
 import { FACTIONS } from '../../data/factions';
 
@@ -66,7 +66,20 @@ export function spawnInitialWorldArmies(): WorldArmyToken[] {
   return tokens;
 }
 
-const DAILY_RESPAWN_CHANCE = { classic: 0.12, living: 0.2, warlord: 0.35 } as const;
+const DAILY_RESPAWN_CHANCE: Record<WorldActivityMode, number> = { classic: 0.12, living: 0.2, warlord: 0.35 };
+const ROAMING_SPEED: Record<WorldActivityMode, number> = { classic: 0.004, living: 0.01, warlord: 0.015 };
+
+export const WORLD_ACTIVITY_LABELS: Record<WorldActivityMode, string> = {
+  classic: 'Classic',
+  living: 'Living World',
+  warlord: 'Warlord',
+};
+
+export function describeWorldActivity(mode: WorldActivityMode): string {
+  const pace = { classic: 'roam slowly', living: 'roam quickly', warlord: 'roam very quickly' }[mode];
+  const days = Math.round(1 / DAILY_RESPAWN_CHANCE[mode]);
+  return `Bandits and patrols ${pace}. Once beaten, they return in about ${days} days.`;
+}
 
 /** Once per campaign day, gives each defeated army a chance to return to its home region. */
 export function respawnWorldArmies(state: GameState, rng: () => number = Math.random): WorldArmyToken[] {
@@ -181,7 +194,7 @@ export function rollTravelEncounter(state: GameState): EncounterState | null {
 }
 
 export function tickWorldArmies(state: GameState, dtSec: number): WorldArmyToken[] {
-  const speed = state.worldMode === 'warlord' ? 0.015 : state.worldMode === 'living' ? 0.01 : 0.004;
+  const speed = ROAMING_SPEED[state.worldMode] ?? ROAMING_SPEED.classic;
   return state.worldArmies.map((tok) => {
     if (!tok.targetSettlementId || Math.random() < 0.24 * dtSec) {
       const sameRegion = SETTLEMENTS.filter((s) => s.faction === tok.faction || tok.faction === 'bandits');

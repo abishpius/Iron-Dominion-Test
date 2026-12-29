@@ -1,5 +1,7 @@
 import React from 'react';
 import { DifficultyMode, GamePreferences, GameState, WorldActivityMode } from '../data/types';
+import { describeDifficulty, DIFFICULTY_LABELS } from '../game/systems/DifficultySystem';
+import { describeWorldActivity, WORLD_ACTIVITY_LABELS } from '../game/systems/WorldEventSystem';
 
 interface SettingsPanelProps {
   state: GameState;
@@ -99,27 +101,31 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <label className="block mb-1 font-semibold">Difficulty</label>
               <select
                 value={state.difficulty}
+                aria-label="Difficulty"
+                aria-describedby="difficulty-info"
                 onChange={(e) => onSetDifficulty(e.target.value as DifficultyMode)}
                 className="w-full px-2 py-1.5 bg-[#faf3e2] border border-[#8c704a]"
               >
-                <option value="casual">Casual</option>
-                <option value="normal">Normal</option>
-                <option value="veteran">Veteran</option>
-                <option value="warlord">Warlord</option>
-                <option value="hardcore">Hardcore</option>
+                {Object.entries(DIFFICULTY_LABELS).map(([id, label]) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
               </select>
+              <p id="difficulty-info" className="mt-1 text-[11px] leading-snug text-[#5c462e]">{describeDifficulty(state.difficulty)}</p>
             </div>
             <div>
               <label className="block mb-1 font-semibold">World Activity</label>
               <select
                 value={state.worldMode}
+                aria-label="World Activity"
+                aria-describedby="world-activity-info"
                 onChange={(e) => onSetWorldMode(e.target.value as WorldActivityMode)}
                 className="w-full px-2 py-1.5 bg-[#faf3e2] border border-[#8c704a]"
               >
-                <option value="classic">Classic (Relaxed Conquest)</option>
-                <option value="living">Living World (Active Patrols)</option>
-                <option value="warlord">Warlord (Aggressive Factions)</option>
+                {Object.entries(WORLD_ACTIVITY_LABELS).map(([id, label]) => (
+                  <option key={id} value={id}>{label}</option>
+                ))}
               </select>
+              <p id="world-activity-info" className="mt-1 text-[11px] leading-snug text-[#5c462e]">{describeWorldActivity(state.worldMode)}</p>
             </div>
 
             <div className="pt-3 border-t border-[#bfa882]">

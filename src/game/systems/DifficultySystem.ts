@@ -18,6 +18,23 @@ const DEFEAT_GOLD_LOSS: Record<DifficultyMode, number> = {
   hardcore: 0.4,
 };
 
+export const DIFFICULTY_LABELS: Record<DifficultyMode, string> = {
+  casual: 'Casual',
+  normal: 'Normal',
+  veteran: 'Veteran',
+  warlord: 'Warlord',
+  hardcore: 'Hardcore',
+};
+
+export function describeDifficulty(difficulty: DifficultyMode): string {
+  const change = Math.round((getDifficultyEnemyMult(difficulty) - 1) * 100);
+  const enemies =
+    change === 0
+      ? 'Enemies have standard health and damage.'
+      : `Enemies have ${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} health and damage.`;
+  return `${enemies} Losing a battle costs ${Math.round(getDefeatGoldLoss(difficulty) * 100)}% of your gold.`;
+}
+
 export function getDifficultyEnemyMult(difficulty: DifficultyMode): number {
   return ENEMY_STAT_MULT[difficulty] ?? 1;
 }

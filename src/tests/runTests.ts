@@ -14,9 +14,9 @@ import {
   transferSettlementOwnership,
 } from '../game/systems/ConquestSystem';
 import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, spendGold } from '../game/systems/EconomySystem';
-import { getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
+import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
-import { respawnWorldArmies } from '../game/systems/WorldEventSystem';
+import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
 import { DifficultyMode, SAVE_VERSION } from '../data/types';
@@ -435,6 +435,15 @@ test('Shields are stowed while the weapon in hand needs both hands', () => {
     assert.deepEqual(stats, computeHeroStats({ ...without, equipment: { ...without.equipment, primaryWeapon } }));
   }
   for (const u of UNIT_LIST) assert.ok(!(u.hasShield && isTwoHandedMelee(u.weaponType)), `${u.id} has a shield and a two-handed weapon`);
+});
+
+test('Campaign rule descriptions match the real numbers', () => {
+  assert.equal(describeDifficulty('casual'), 'Enemies have 22% less health and damage. Losing a battle costs 12% of your gold.');
+  assert.equal(describeDifficulty('normal'), 'Enemies have standard health and damage. Losing a battle costs 12% of your gold.');
+  assert.equal(describeDifficulty('hardcore'), 'Enemies have 40% more health and damage. Losing a battle costs 40% of your gold.');
+  assert.match(describeWorldActivity('classic'), /slowly.*about 8 days/);
+  assert.match(describeWorldActivity('living'), /quickly.*about 5 days/);
+  assert.match(describeWorldActivity('warlord'), /very quickly.*about 3 days/);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

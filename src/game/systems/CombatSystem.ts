@@ -15,7 +15,8 @@ export interface DamageCalcInput {
   defenderHasShield?: boolean;
   defenderIsMounted?: boolean;
   attackerIsAntiCav?: boolean;
-  isBackstab?: boolean;
+  isBackstab?: boolean; // struck from behind
+  backstabBonus?: number; // extra damage share on rear hits and criticals
   damageMultiplier?: number;
   forceCrit?: boolean;
   rng?: () => number;
@@ -85,8 +86,8 @@ export function calculateDamage(input: DamageCalcInput): DamageCalcResult {
   if (input.attackerWeapon === 'crossbow' && input.defenderArmor >= 35) {
     sitMod *= 1.1;
   }
-  if (input.isBackstab) {
-    sitMod *= 1.3;
+  if (input.backstabBonus && (input.isBackstab || isCrit)) {
+    sitMod *= 1 + input.backstabBonus;
   }
 
   const blockMod = input.isBlocked ? 0.35 : 1;

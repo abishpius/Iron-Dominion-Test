@@ -49,8 +49,8 @@ export const SKILLS: Record<string, SkillDef> = {
   grd_last_stand: {
     id: 'grd_last_stand', name: 'Last Stand', tree: 'guardian', kind: 'passive', maxRank: 5,
     reqLevel: 10, reqSkill: 'grd_shield_wall', reqAttr: { constitution: 16 }, energyCost: 0, cooldown: 0,
-    description: 'Passive: Below 35% health, gain massive damage resistance and regeneration.',
-    effectPerRank: '+6% extra mitigation & +2 HP/s per rank',
+    description: 'Passive: Below 35% health, take less damage and regenerate health.',
+    effectPerRank: '-6% damage taken & +2 HP/s per rank',
     color: '#2e578a', row: 2, col: 1,
   },
 
@@ -211,7 +211,7 @@ export const SKILLS: Record<string, SkillDef> = {
   cav_mounted_archery: {
     id: 'cav_mounted_archery', name: 'Mounted Archery', tree: 'cavalry', kind: 'passive', maxRank: 5,
     reqLevel: 3, reqSkill: 'cav_mounted_combat', energyCost: 0, cooldown: 0,
-    description: 'Passive: Eliminates penalties when firing bows or crossbows on horseback.',
+    description: 'Passive: Boosts bow, crossbow, and thrown weapon damage on horseback.',
     effectPerRank: '+8% mounted ranged dmg per rank',
     color: '#8f6019', row: 1, col: 0,
   },
@@ -226,7 +226,7 @@ export const SKILLS: Record<string, SkillDef> = {
     id: 'cav_thunder_charge', name: 'Thunder Charge', tree: 'cavalry', kind: 'active', maxRank: 5,
     reqLevel: 10, reqSkill: 'cav_trample', reqAttr: { strength: 16 }, energyCost: 34, cooldown: 13,
     description: 'Earth-shaking shockwave charge that stuns and devastates infantry lines.',
-    effectPerRank: '+50% shockwave dmg & stun per rank',
+    effectPerRank: '+50% shockwave dmg & +0.3s stun per rank',
     color: '#754e13', row: 2, col: 1,
   },
 
@@ -234,15 +234,15 @@ export const SKILLS: Record<string, SkillDef> = {
   cmd_rally: {
     id: 'cmd_rally', name: 'Rally', tree: 'commander', kind: 'active', maxRank: 5,
     reqLevel: 1, energyCost: 18, cooldown: 12,
-    description: 'Sound the horn to restore allied morale and grant a brief speed surge.',
-    effectPerRank: '+25 morale & +6% speed for allies per rank',
+    description: 'Sound the horn to grant every allied soldier a surge of speed for 8 seconds.',
+    effectPerRank: '+6% speed for allies per rank',
     color: '#2b736c', row: 0, col: 0,
   },
   cmd_battle_orders: {
     id: 'cmd_battle_orders', name: 'Battle Orders', tree: 'commander', kind: 'active', maxRank: 5,
     reqLevel: 1, energyCost: 24, cooldown: 16,
     description: 'Order an assault, boosting allied damage and attack speed for 9 seconds.',
-    effectPerRank: '+8% allied dmg & speed per rank',
+    effectPerRank: '+8% allied dmg & attack speed per rank',
     color: '#2b736c', row: 0, col: 1,
   },
   cmd_defensive_orders: {

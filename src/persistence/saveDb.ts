@@ -1,4 +1,5 @@
 import { GameState, SAVE_VERSION, SaveMeta } from '../data/types';
+import { migrateSave } from './migrateSave';
 
 const DB_NAME = 'iron_and_dominion_db';
 const DB_VERSION = 1;
@@ -97,12 +98,12 @@ export async function loadGame(slotId: string): Promise<GameState | null> {
       req.onerror = () => reject(req.error);
     });
     db.close();
-    return row?.data ?? null;
+    return migrateSave(row?.data);
   } catch {
     const raw = localStorage.getItem(FALLBACK_KEY);
     if (!raw) return null;
     const map = JSON.parse(raw) as Record<string, { data: GameState }>;
-    return map[slotId]?.data ?? null;
+    return migrateSave(map[slotId]?.data);
   }
 }
 
@@ -133,11 +134,7 @@ export function exportSaveJson(state: GameState): string {
 export function parseImportedSaveJson(jsonText: string): GameState | null {
   try {
     const parsed = JSON.parse(jsonText);
-    const candidate = parsed?.state ?? parsed;
-    if (!candidate || !candidate.hero || !candidate.settlements || !Array.isArray(candidate.army)) {
-      return null;
-    }
-    return candidate as GameState;
+    return migrateSave(parsed?.state ?? parsed);
   } catch {
     return null;
   }

@@ -13,7 +13,15 @@ import {
   isWorldConquered,
   transferSettlementOwnership,
 } from '../game/systems/ConquestSystem';
-import { applyMaterialDiscount, applyTownDiscount, canAfford, spendGold } from '../game/systems/EconomySystem';
+import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, spendGold } from '../game/systems/EconomySystem';
+import { getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
+import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
+import { respawnWorldArmies } from '../game/systems/WorldEventSystem';
+import { getRankForXp } from '../game/systems/ArmySystem';
+import { migrateSave } from '../persistence/migrateSave';
+import { DifficultyMode, SAVE_VERSION } from '../data/types';
+import { computeHeroStats } from '../game/systems/CharacterSystem';
+import { getActiveSkillPower } from '../game/systems/ActiveSkillPower';
 import { exportSaveJson, parseImportedSaveJson } from '../persistence/saveDb';
 import { createItemInstance } from '../data/items';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
@@ -207,6 +215,137 @@ test('Unique conquered color, unconquered tracking, and New Game+ scaling', () =
   assert.equal(getUnconqueredSettlements(ng).length, SETTLEMENTS.length);
   assert.ok(getNgPlusEnemyMult(1) > 1);
   assert.ok(getNgPlusTroopCostMult(1) > 1);
+});
+
+function newState(difficulty: DifficultyMode = 'normal') {
+  return createNewGameState({
+    heroName: 'Tester', archetypeId: 'knight_commander',
+    appearance: { gender: 'male', skinTone: '#e0b48d', hairColor: '#52341f', hairStyle: 'short', cloakColor: '#294c8a', custom: false },
+    difficulty,
+  });
+}
+
+test('Conquest in battle does not pay the reward a second time', () => {
+  const state = newState();
+  const after = transferSettlementOwnership(state, 'oakford', 'player', false);
+  assert.equal(after.gold, state.gold);
+  assert.equal(after.hero.xp, state.hero.xp);
+  assert.ok(after.fame > state.fame);
+  assert.equal(after.settlements.oakford.conqueredOnce, true);
+});
+
+test('Every settlement upgrade has an effect', () => {
+  const owned = transferSettlementOwnership(newState(), 'oakford', 'player', false);
+  const withUpgrade = (kind: 'barracks' | 'market' | 'fortifications' | 'eliteHall', level: number) => {
+    const st = owned.settlements.oakford;
+    return { ...owned, settlements: { ...owned.settlements, oakford: { ...st, upgrades: { ...st.upgrades, [kind]: level } } } };
+  };
+  assert.ok(getRecruitPriceMultiplier(withUpgrade('barracks', 3), 'oakford') < getRecruitPriceMultiplier(owned, 'oakford'));
+  assert.ok(getSettlementDailyIncome(withUpgrade('market', 1), 'oakford') > getSettlementDailyIncome(owned, 'oakford'));
+  assert.ok(getSettlementDailyIncome(withUpgrade('fortifications', 3), 'oakford') > getSettlementDailyIncome(owned, 'oakford'));
+  assert.equal(getRankForXp(getRecruitStartingXp(owned, 'oakford')), 'Recruit');
+  assert.equal(getRankForXp(getRecruitStartingXp(withUpgrade('eliteHall', 1), 'oakford')), 'Trained');
+  assert.equal(getRankForXp(getRecruitStartingXp(withUpgrade('eliteHall', 3), 'oakford')), 'Veteran');
+});
+
+test('Hardcore is the harshest difficulty', () => {
+  for (const d of ['casual', 'normal', 'veteran', 'warlord'] as const) {
+    assert.ok(getDifficultyEnemyMult('hardcore') > getDifficultyEnemyMult(d));
+    assert.ok(getDefeatGoldLoss('hardcore') > getDefeatGoldLoss(d));
+  }
+});
+
+test('Defeated world armies return without duplicates', () => {
+  const state = { ...newState(), playerX: 0, playerY: 0 };
+  const total = state.worldArmies.length;
+  assert.equal(respawnWorldArmies(state, () => 0).length, total);
+
+  const thinned = { ...state, worldArmies: state.worldArmies.slice(5) };
+  assert.equal(respawnWorldArmies(thinned, () => 1).length, total - 5);
+  const refilled = respawnWorldArmies(thinned, () => 0);
+  assert.equal(refilled.length, total);
+  assert.equal(new Set(refilled.map((a) => a.id)).size, total);
+
+  const capital = FACTIONS.aurellian.capitalId;
+  const noPatrols = transferSettlementOwnership({ ...state, worldArmies: [] }, capital, 'player', false);
+  assert.ok(!respawnWorldArmies(noPatrols, () => 0).some((a) => a.kind === 'patrol' && a.faction === 'aurellian'));
+});
+
+test('Saves: old ones are upgraded, bad or newer ones are rejected', () => {
+  const state = newState('veteran');
+  state.gold = 777;
+  assert.deepEqual(migrateSave(structuredClone(state)), state);
+
+  const old = JSON.parse(JSON.stringify(state));
+  delete old.version;
+  delete old.debug;
+  delete old.newGamePlus;
+  delete old.hero.antidotes;
+  delete old.settlements.oakford.upgrades.eliteHall;
+  delete old.settlements[FACTIONS.steppe.capitalId];
+  const upgraded = migrateSave(old)!;
+  assert.equal(upgraded.version, SAVE_VERSION);
+  assert.equal(upgraded.gold, 777);
+  assert.equal(upgraded.difficulty, 'veteran');
+  assert.equal(upgraded.debug.damageMultiplier, 1);
+  assert.equal(upgraded.newGamePlus, 0);
+  assert.equal(upgraded.hero.antidotes, 1);
+  assert.equal(upgraded.settlements.oakford.upgrades.eliteHall, 0);
+  assert.ok(upgraded.settlements[FACTIONS.steppe.capitalId]);
+
+  assert.equal(migrateSave({ ...state, version: SAVE_VERSION + 1 }), null);
+  assert.equal(migrateSave(undefined), null);
+  assert.equal(migrateSave({ hero: {}, settlements: {}, army: [] }), null);
+  assert.equal(parseImportedSaveJson('not json'), null);
+});
+
+test('Backstab, Trample, Mounted Archery and Last Stand scale with rank', () => {
+  const { hero } = newState();
+  const riding = {
+    ...hero, isMounted: true,
+    equipment: { ...hero.equipment, primaryWeapon: createItemInstance('wpn_shortbow'), mount: createItemInstance('mnt_sumpter') },
+  };
+  const withSkill = (h: typeof hero, id: string, rank: number) => computeHeroStats({ ...h, skills: { ...h.skills, [id]: rank } });
+
+  const base = computeHeroStats(riding);
+  assert.equal(base.activeIsRanged, true);
+  assert.ok(Math.abs(withSkill(riding, 'cav_mounted_archery', 5).activeDamage / base.activeDamage - 1.4) < 0.03);
+  assert.equal(withSkill({ ...riding, isMounted: false }, 'cav_mounted_archery', 5).activeDamage,
+    computeHeroStats({ ...riding, isMounted: false }).activeDamage);
+  assert.equal(withSkill(riding, 'cav_trample', 3).trampleDamage, 36);
+  assert.equal(withSkill({ ...riding, isMounted: false }, 'cav_trample', 3).trampleDamage, 0);
+  assert.ok(Math.abs(withSkill(hero, 'grd_last_stand', 5).lastStandResist - 0.3) < 1e-9);
+  assert.equal(withSkill(hero, 'grd_last_stand', 5).lastStandRegen, 10);
+
+  const hit = (isBackstab: boolean, forceCrit: boolean, backstabBonus: number) => calculateDamage({
+    weaponDamage: 100, attributeBonus: 0, proficiencyBonus: 0, armorPen: 0, defenderArmor: 0,
+    critChance: 0, critMultiplier: 2, forceCrit, isBackstab, backstabBonus,
+  }).finalDamage;
+  assert.equal(hit(true, false, 0), 100);
+  assert.equal(hit(false, false, 0.9), 100);
+  assert.equal(hit(true, false, 0.9), 190);
+  assert.equal(hit(false, true, 0.9), 380);
+});
+
+test('Every rank of the timed combat abilities makes them stronger', () => {
+  const ids = [
+    'grd_iron_skin', 'grd_shield_wall', 'war_battle_rage', 'rng_rapid_fire', 'cav_cavalry_charge',
+    'cav_thunder_charge', 'cmd_rally', 'cmd_battle_orders', 'cmd_defensive_orders', 'cmd_reinforcement',
+  ];
+  const total = (id: string, rank: number) =>
+    Object.values(getActiveSkillPower({ [id]: rank }))
+      .flatMap((v) => (typeof v === 'number' ? [v] : Object.values(v as object) as number[]))
+      .reduce((a, b) => a + b, 0);
+  for (const id of ids) {
+    assert.ok(SKILLS[id], `Unknown skill ${id}`);
+    for (let rank = 1; rank < SKILLS[id].maxRank; rank++) {
+      assert.ok(total(id, rank + 1) > total(id, rank), `${id} rank ${rank + 1} adds nothing`);
+    }
+  }
+  const max = getActiveSkillPower(Object.fromEntries(ids.map((id) => [id, 5])));
+  assert.ok(max.ironSkinReduction < 0.75);
+  assert.ok(max.thunderCharge.damageMult > max.cavalryCharge.damageMult);
+  assert.deepEqual(getActiveSkillPower({}), getActiveSkillPower(Object.fromEntries(ids.map((id) => [id, 1]))));
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

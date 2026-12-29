@@ -1,4 +1,4 @@
-import { GameState } from '../../data/types';
+import { GameState, SettlementState } from '../../data/types';
 import { SETTLEMENT_MAP } from '../../data/settlements';
 import { FACTIONS } from '../../data/factions';
 
@@ -17,12 +17,17 @@ export function addGold(state: GameState, amount: number): GameState {
   return { ...state, gold: Math.max(0, Math.round(state.gold + amount)) };
 }
 
+/** Base security plus the bonus from upgraded walls. */
+export function getEffectiveSecurity(st: SettlementState): number {
+  return Math.min(100, st.security + st.upgrades.fortifications * 10);
+}
+
 export function getSettlementDailyIncome(state: GameState, settlementId: string): number {
   const def = SETTLEMENT_MAP[settlementId];
   const st = state.settlements[settlementId];
   if (!def || !st) return 0;
   const marketMult = 1 + st.upgrades.market * 0.35;
-  const secMult = 0.65 + (st.security / 100) * 0.45;
+  const secMult = 0.65 + (getEffectiveSecurity(st) / 100) * 0.45;
   const factionMult = FACTIONS[state.hero.faction]?.economyBonus ?? 1;
   return Math.round(def.baseIncome * marketMult * secMult * factionMult);
 }

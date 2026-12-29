@@ -147,7 +147,7 @@ export const GEAR_TEMPLATES: Record<string, EquipmentItem> = Object.fromEntries(
 export const CONSUMABLES: Record<string, { id: string; name: string; cost: number; desc: string; color: string }> = {
   hp_potion: { id: 'hp_potion', name: 'Health Potion', cost: 45, desc: 'Restores 55% max health immediately (Z).', color: '#b52820' },
   energy_potion: { id: 'energy_potion', name: 'Spirit Elixir', cost: 40, desc: 'Restores 60% max energy immediately (X).', color: '#2b6cb0' },
-  antidote: { id: 'antidote', name: 'Antidote Vial', cost: 35, desc: 'Clears poison, burn, and bleed.', color: '#3b8a42' },
+  antidote: { id: 'antidote', name: 'Antidote Vial', cost: 35, desc: 'Clears poison, burn, and bleed (C).', color: '#3b8a42' },
   strength_draught: { id: 'strength_draught', name: 'War Draught', cost: 110, desc: '+20% damage for next 60s of combat.', color: '#c46c22' },
   iron_elixir: { id: 'iron_elixir', name: 'Ironbark Tonic', cost: 110, desc: '+25 armor for next 60s of combat.', color: '#5c6670' },
 };

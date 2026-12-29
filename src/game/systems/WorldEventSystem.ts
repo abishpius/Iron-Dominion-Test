@@ -4,6 +4,11 @@ import { FACTIONS } from '../../data/factions';
 
 let tokenCounter = 1;
 
+// Includes the time so ids stay unique alongside armies restored from a save
+function nextTokenId(prefix: string): string {
+  return `${prefix}_${Date.now().toString(36)}_${tokenCounter++}`;
+}
+
 export function spawnInitialWorldArmies(): WorldArmyToken[] {
   const tokens: WorldArmyToken[] = [];
   // Regional bandit packs
@@ -20,7 +25,7 @@ export function spawnInitialWorldArmies(): WorldArmyToken[] {
 
   for (const b of banditSpawns) {
     tokens.push({
-      id: `tok_bnd_${tokenCounter++}`,
+      id: nextTokenId('tok_bnd'),
       name: b.name,
       faction: 'bandits',
       x: b.x,
@@ -45,7 +50,7 @@ export function spawnInitialWorldArmies(): WorldArmyToken[] {
       f === 'steppe' ? 'ste_scout_rider' :
       f === 'sunfire' ? 'sun_skirmisher' : 'mer_sword_merc';
     tokens.push({
-      id: `tok_pat_${f}_${tokenCounter++}`,
+      id: nextTokenId(`tok_pat_${f}`),
       name: `${FACTIONS[f].shortName} Patrol`,
       faction: f,
       x: Math.min(0.92, Math.max(0.08, cap.x + (Math.random() - 0.5) * 0.06)),
@@ -59,6 +64,22 @@ export function spawnInitialWorldArmies(): WorldArmyToken[] {
   }
 
   return tokens;
+}
+
+const DAILY_RESPAWN_CHANCE = { classic: 0.12, living: 0.2, warlord: 0.35 } as const;
+
+/** Once per campaign day, gives each defeated army a chance to return to its home region. */
+export function respawnWorldArmies(state: GameState, rng: () => number = Math.random): WorldArmyToken[] {
+  const present = new Set(state.worldArmies.map((t) => t.name));
+  const chance = DAILY_RESPAWN_CHANCE[state.worldMode] ?? DAILY_RESPAWN_CHANCE.classic;
+  const returning = spawnInitialWorldArmies().filter((t) => {
+    if (present.has(t.name)) return false;
+    // A faction whose capital has fallen can no longer field patrols
+    if (t.kind === 'patrol' && state.settlements[FACTIONS[t.faction].capitalId]?.owner === 'player') return false;
+    if (Math.hypot(t.x - state.playerX, t.y - state.playerY) < 0.08) return false;
+    return rng() < chance;
+  });
+  return returning.length ? [...state.worldArmies, ...returning] : state.worldArmies;
 }
 
 export function getRegionalDanger(x: number, y: number): 1 | 2 | 3 | 4 | 5 {

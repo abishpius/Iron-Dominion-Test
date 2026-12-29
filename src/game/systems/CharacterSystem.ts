@@ -30,7 +30,14 @@ export interface DerivedHeroStats {
   commandBonus: number;
   armyCapacity: number;
   physicalResistPct: number;
+  backstabBonus: number; // extra damage share on rear hits and criticals
+  trampleDamage: number; // contact damage while riding; 0 when on foot
+  lastStandResist: number; // damage reduction share while badly wounded
+  lastStandRegen: number; // health per second while badly wounded
 }
+
+/** Last Stand is active below this share of maximum health. */
+export const LAST_STAND_THRESHOLD = 0.35;
 
 export function getRefinementMultiplier(refinement: number): number {
   return 1 + Math.max(0, Math.min(10, refinement)) * 0.08;
@@ -160,13 +167,16 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
   const rangedAttrBonus = effDex * 0.65;
   const profDmgBonus = wpnProf * 0.28;
 
-  const mountedBonus = hero.isMounted && hero.equipment.mount ? 1 + mountedRank * 0.06 : 1;
+  const isRiding = Boolean(hero.isMounted && hero.equipment.mount);
+  const mountedBonus = isRiding ? 1 + mountedRank * 0.06 : 1;
+  const mountedArcheryBonus = isRiding ? 1 + (hero.skills['cav_mounted_archery'] ?? 0) * 0.08 : 1;
   const buffDmgMult = hero.damageBuffTimer > 0 ? 1.2 : 1;
 
   const meleeDamage = Math.round((baseWpnDmg + meleeAttrBonus + profDmgBonus + flatDamageRune) * mountedBonus * buffDmgMult);
   const rangedDamage = Math.round(
     (baseWpnDmg + rangedAttrBonus + profDmgBonus + flatDamageRune) *
       (1 + focusRank * 0.08) *
+      mountedArcheryBonus *
       buffDmgMult
   );
 
@@ -223,6 +233,10 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
     commandBonus,
     armyCapacity,
     physicalResistPct,
+    backstabBonus: (hero.skills['ass_backstab'] ?? 0) * 0.18,
+    trampleDamage: isRiding ? (hero.skills['cav_trample'] ?? 0) * 12 : 0,
+    lastStandResist: (hero.skills['grd_last_stand'] ?? 0) * 0.06,
+    lastStandRegen: (hero.skills['grd_last_stand'] ?? 0) * 2,
   };
 }
 

@@ -9,6 +9,7 @@ interface BattleHUDProps {
   onCastSkill: (slot: number) => void;
   onUseHpPotion: () => void;
   onUseEnPotion: () => void;
+  onUseAntidote: () => void;
   onSwapWeapon: () => void;
   onToggleMount: () => void;
   onCommand: (cmd: TacticalCommand) => void;
@@ -31,6 +32,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
   onCastSkill,
   onUseHpPotion,
   onUseEnPotion,
+  onUseAntidote,
   onSwapWeapon,
   onToggleMount,
   onCommand,
@@ -169,6 +171,17 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             <span className="text-[10px] font-bold text-[#b8dbff]">EN</span>
             <span className="text-xs font-mono font-bold text-white">{snap.energyPotions}</span>
           </button>
+          {snap.antidotes > 0 && (
+            <button
+              onClick={onUseAntidote}
+              className="w-12 h-14 border border-[#3b8a42] bg-[#16361b] hover:brightness-110 flex flex-col items-center justify-center cursor-pointer"
+              title="Antidote (C)"
+            >
+              <span className="text-[9px] font-mono text-[#f0cb75]">C</span>
+              <span className="text-[10px] font-bold text-[#b8f0c0]">Cure</span>
+              <span className="text-xs font-mono font-bold text-white">{snap.antidotes}</span>
+            </button>
+          )}
           <button
             onClick={onSwapWeapon}
             className="h-14 px-2 border border-[#7d623c] bg-[#2a1f16] hover:border-[#f0cb75] flex flex-col items-center justify-center cursor-pointer text-[#f5e6c5]"

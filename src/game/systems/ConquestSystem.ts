@@ -6,15 +6,15 @@ export function transferSettlementOwnership(
   state: GameState,
   settlementId: string,
   newOwner: FactionId,
-  awardConquestBonus = true
+  payReward = true // battles pay the gold and XP reward themselves
 ): GameState {
   const def = SETTLEMENT_MAP[settlementId];
   const st = state.settlements[settlementId];
   if (!def || !st) return state;
 
-  const firstTimePlayerConquest = newOwner === 'player' && !st.conqueredOnce && awardConquestBonus;
-  const goldBonus = firstTimePlayerConquest ? def.conquestGold : 0;
-  const xpBonus = firstTimePlayerConquest ? def.conquestXp : 0;
+  const firstTimePlayerConquest = newOwner === 'player' && !st.conqueredOnce;
+  const goldBonus = firstTimePlayerConquest && payReward ? def.conquestGold : 0;
+  const xpBonus = firstTimePlayerConquest && payReward ? def.conquestXp : 0;
   const fameBonus = firstTimePlayerConquest ? def.difficulty * 45 : 0;
   const prevOwner = st.owner;
 

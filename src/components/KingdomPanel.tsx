@@ -4,7 +4,7 @@ import { GameState } from '../data/types';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
 import { SETTLEMENTS } from '../data/settlements';
 import { getRelationLabel } from '../game/systems/FactionSystem';
-import { formatGold, getSettlementDailyIncome, getTotalKingdomIncome } from '../game/systems/EconomySystem';
+import { formatGold, getEffectiveSecurity, getSettlementDailyIncome, getTotalKingdomIncome } from '../game/systems/EconomySystem';
 import { isWorldConquered } from '../game/systems/ConquestSystem';
 
 interface KingdomPanelProps {
@@ -87,7 +87,7 @@ export const KingdomPanel: React.FC<KingdomPanelProps> = ({
                           {s.name}
                         </div>
                         <div className="font-mono text-[#5c462e]">
-                          {getSettlementDailyIncome(state, s.id)}g/d · Tax {st.taxPending}g · Sec {st.security}%
+                          {getSettlementDailyIncome(state, s.id)}g/d · Tax {st.taxPending}g · Sec {getEffectiveSecurity(st)}%
                         </div>
                       </div>
                       <button

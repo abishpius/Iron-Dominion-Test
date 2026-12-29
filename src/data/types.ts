@@ -278,6 +278,7 @@ export interface UnitDef {
   armorPen: number;
   weaponType: WeaponType;
   special?: string;
+  venomDps?: number; // poison per second applied by melee hits
   promotesTo?: string[];
   promotionCost?: number;
   primaryColor: string;
@@ -684,6 +685,7 @@ export const DEFAULT_KEYBINDINGS: Record<string, string> = {
   interact: 'KeyF',
   hpPotion: 'KeyZ',
   energyPotion: 'KeyX',
+  antidote: 'KeyC',
   tactics: 'KeyT',
   pause: 'Escape',
   skill1: 'Digit1',

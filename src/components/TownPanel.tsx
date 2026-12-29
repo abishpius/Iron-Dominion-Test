@@ -19,6 +19,7 @@ import {
 } from '../game/systems/EquipmentSystem';
 import {
   getArmyCapacity,
+  getRankForXp,
   getRecruitmentCost,
   getUsedCapacity,
 } from '../game/systems/ArmySystem';
@@ -28,10 +29,10 @@ import {
   canAfford,
   formatGold,
   getSettlementDailyIncome,
-  getTownPriceMultiplier,
   isConqueredTown,
 } from '../game/systems/EconomySystem';
 import { getNgPlusTroopCostMult } from '../game/systems/ConquestSystem';
+import { getRecruitPriceMultiplier, getRecruitStartingXp, UPGRADE_EFFECTS } from '../game/systems/SettlementUpgrades';
 import { getRelationLabel } from '../game/systems/FactionSystem';
 
 interface TownPanelProps {
@@ -77,11 +78,10 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
   const usedCap = getUsedCapacity(state.army);
   const maxCap = getArmyCapacity(state);
   const conquered = isConqueredTown(state, settlement.id);
-  const townMult = getTownPriceMultiplier(state, settlement.id);
   const ngPlusCycle = state.newGamePlus ?? 0;
   const ngTroopMult = getNgPlusTroopCostMult(ngPlusCycle);
-  const factionRecruitDiscount = FACTIONS[state.hero.faction]?.recruitmentDiscount ?? 1;
-  const effectiveRecruitMult = factionRecruitDiscount * townMult * ngTroopMult;
+  const effectiveRecruitMult = getRecruitPriceMultiplier(state, settlement.id);
+  const recruitRank = getRankForXp(getRecruitStartingXp(state, settlement.id));
   const [selectedSmithItem, setSelectedSmithItem] = useState<string>('');
   const [selectedRune, setSelectedRune] = useState<string>(RUNE_LIST[0].id);
 
@@ -239,6 +239,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                       >
                         <div className="font-bold">{label} ({lvl}/3)</div>
                         <div className="font-mono text-[#6e5233]">{lvl >= 3 ? 'Maxed' : `${cost}g`}</div>
+                        <div className="text-[10px] text-[#5c462e]">{UPGRADE_EFFECTS[key]}</div>
                       </button>
                     );
                   })}
@@ -324,6 +325,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
               <span>
                 Recruit {FACTIONS[settlement.faction]?.name} troops ({settlement.tier} tier)
                 {conquered && <span className="ml-2 text-[#2e6b3f] font-bold">· 50% conquered discount</span>}
+                {recruitRank !== 'Recruit' && <span className="ml-2 text-[#2e6b3f] font-bold">· Recruits start {recruitRank}</span>}
                 {ngPlusCycle > 0 && <span className="ml-2 text-[#7a2e8c] font-bold">· NG+{ngPlusCycle} ({Math.round(ngTroopMult * 100)}% cost)</span>}
               </span>
               <span className="font-mono font-bold">Capacity: {usedCap} / {maxCap}</span>

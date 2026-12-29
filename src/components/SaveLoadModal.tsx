@@ -56,7 +56,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   const handleLoad = async (slotId: string) => {
     const data = await loadGame(slotId);
     if (!data) {
-      setStatusMsg('Could not load save slot.');
+      setStatusMsg('This save is damaged or from a newer version of the game.');
       return;
     }
     onLoaded(data);
@@ -89,7 +89,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
     reader.onload = async () => {
       const parsed = parseImportedSaveJson(String(reader.result || ''));
       if (!parsed) {
-        setStatusMsg('Invalid save file.');
+        setStatusMsg('This file is not a valid save, or is from a newer version of the game.');
         return;
       }
       await saveGame(`imp_${Date.now().toString(36)}`, `${parsed.hero.name} (Imported)`, parsed);

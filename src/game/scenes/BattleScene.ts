@@ -24,6 +24,7 @@ import { addUnitsToArmy, getRankMultipliers, getZoneSpawnAnchor } from '../syste
 import { decideAlliedBehavior } from '../systems/AlliedAI';
 import { decideEnemyBehavior } from '../systems/EnemyAI';
 import { getNgPlusEnemyMult } from '../systems/ConquestSystem';
+import { getDifficultyEnemyMult } from '../systems/DifficultySystem';
 import { SoundEngine } from '../audio/SoundEngine';
 
 export interface BattleHudSnapshot {
@@ -35,6 +36,7 @@ export interface BattleHudSnapshot {
   heroMaxStamina: number;
   healthPotions: number;
   energyPotions: number;
+  antidotes: number;
   activeWeaponName: string;
   activeWeaponSet: 'primary' | 'secondary';
   isMounted: boolean;
@@ -66,6 +68,9 @@ export interface BattleResultPayload {
   heroRemainingEnergy: number;
   healthPotionsLeft: number;
   energyPotionsLeft: number;
+  antidotesLeft: number;
+  damageBuffLeft: number;
+  armorBuffLeft: number;
   retreated: boolean;
 }
 
@@ -90,6 +95,9 @@ export class BattleScene extends Phaser.Scene {
   private heroStamina = 100;
   private healthPotions = 3;
   private energyPotions = 2;
+  private antidotes = 0;
+  private damageBuffTimer = 0;
+  private armorBuffTimer = 0;
   private units: BattleUnit[] = [];
   private grid = new SpatialGrid<BattleUnit>(104);
   private projectiles!: ProjectilePool;
@@ -186,7 +194,10 @@ export class BattleScene extends Phaser.Scene {
     this.projectiles = new ProjectilePool(this, 140);
 
     const { gameState, config } = this.launchData;
-    this.heroStats = computeHeroStats(gameState.hero);
+    this.antidotes = gameState.hero.antidotes;
+    this.damageBuffTimer = gameState.hero.damageBuffTimer;
+    this.armorBuffTimer = gameState.hero.armorBuffTimer;
+    this.heroStats = this.computeCurrentHeroStats();
     this.heroEnergy = Math.min(this.heroStats.maxEnergy, Math.max(this.heroStats.maxEnergy * 0.8, gameState.hero.energy));
     this.heroStamina = this.heroStats.maxStamina;
     this.healthPotions = gameState.hero.healthPotions;
@@ -269,7 +280,7 @@ export class BattleScene extends Phaser.Scene {
         return code;
       };
 
-      const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'KeyQ', 'KeyE', 'KeyR', 'KeyZ', 'KeyX', 'Escape', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
+      const codes = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'KeyQ', 'KeyE', 'KeyR', 'KeyZ', 'KeyX', 'KeyC', 'Escape', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'];
       for (const c of new Set([...codes, ...Object.values(kb)])) {
         this.keys[c] = this.input.keyboard.addKey(toPhaserKeyCode(c), false);
       }
@@ -284,6 +295,7 @@ export class BattleScene extends Phaser.Scene {
       bindAction(kb.dodge, 'KeyE', () => this.performDodge());
       bindAction(kb.hpPotion, 'KeyZ', () => this.useHealthPotion());
       bindAction(kb.energyPotion, 'KeyX', () => this.useEnergyPotion());
+      bindAction(kb.antidote, 'KeyC', () => this.useAntidote());
       for (let i = 1; i <= 6; i++) {
         const slotCode = kb[`skill${i}`] || `Digit${i}`;
         bindAction(slotCode, `Digit${i}`, () => this.castAbilitySlot(i - 1));
@@ -471,6 +483,9 @@ export class BattleScene extends Phaser.Scene {
       slowTimer: 0,
       stunTimer: 0,
       bleedTimer: 0,
+      tauntTimer: 0,
+      tauntDamageMult: 1,
+      venomDps: 0,
       dead: false,
       rig,
     };
@@ -498,7 +513,7 @@ export class BattleScene extends Phaser.Scene {
     const ngMult = getNgPlusEnemyMult(this.launchData.gameState.newGamePlus ?? 0);
     const enemyDiffMult =
       side === 'enemy'
-        ? (diff === 'casual' ? 0.78 : diff === 'veteran' ? 1.15 : diff === 'warlord' ? 1.3 : diff === 'hardcore' ? 1.25 : 1.0) * ngMult
+        ? getDifficultyEnemyMult(diff) * ngMult
         : 1.0;
 
     const anchor = getZoneSpawnAnchor(zone, side, FIELD_W, FIELD_H);
@@ -560,11 +575,36 @@ export class BattleScene extends Phaser.Scene {
       slowTimer: 0,
       stunTimer: 0,
       bleedTimer: 0,
+      tauntTimer: 0,
+      tauntDamageMult: 1,
+      venomDps: def.venomDps ?? 0,
       dead: false,
       rig,
     };
     this.units.push(unit);
     return unit;
+  }
+
+  /** Hero stats using this battle's remaining draught time rather than the saved value. */
+  private computeCurrentHeroStats(): DerivedHeroStats {
+    return computeHeroStats({
+      ...this.launchData.gameState.hero,
+      damageBuffTimer: this.damageBuffTimer,
+      armorBuffTimer: this.armorBuffTimer,
+    });
+  }
+
+  private tickDraughts(dt: number): void {
+    if (this.damageBuffTimer <= 0 && this.armorBuffTimer <= 0) return;
+    const hadDamage = this.damageBuffTimer > 0;
+    const hadArmor = this.armorBuffTimer > 0;
+    this.damageBuffTimer = Math.max(0, this.damageBuffTimer - dt);
+    this.armorBuffTimer = Math.max(0, this.armorBuffTimer - dt);
+    if (hadDamage !== this.damageBuffTimer > 0 || hadArmor !== this.armorBuffTimer > 0) {
+      this.heroStats = this.computeCurrentHeroStats();
+      this.hero.damage = this.heroStats.activeDamage;
+      this.hero.armor = this.heroStats.armor;
+    }
   }
 
   // Public commands triggered by React BattleHUD
@@ -604,7 +644,7 @@ export class BattleScene extends Phaser.Scene {
     const h = this.launchData.gameState.hero;
     if (!h.equipment.secondaryWeapon) return;
     h.activeWeaponSet = h.activeWeaponSet === 'primary' ? 'secondary' : 'primary';
-    this.heroStats = computeHeroStats(h);
+    this.heroStats = this.computeCurrentHeroStats();
     this.hero.damage = this.heroStats.activeDamage;
     this.hero.range = this.heroStats.activeRange;
     this.hero.isRanged = this.heroStats.activeIsRanged;
@@ -621,7 +661,7 @@ export class BattleScene extends Phaser.Scene {
     const h = this.launchData.gameState.hero;
     if (!h.equipment.mount) return;
     h.isMounted = !h.isMounted;
-    this.heroStats = computeHeroStats(h);
+    this.heroStats = this.computeCurrentHeroStats();
     this.hero.isMounted = h.isMounted;
     this.hero.moveSpeed = this.heroStats.moveSpeed;
     this.hero.damage = this.heroStats.activeDamage;
@@ -648,6 +688,20 @@ export class BattleScene extends Phaser.Scene {
     this.heroEnergy = Math.min(this.heroStats.maxEnergy, this.heroEnergy + gain);
     this.spawnRingEffect(this.hero.x, this.hero.y, 42, 0x4ba3f5);
     this.spawnFloatingText(this.hero.x, this.hero.y - 64, `+${gain} EN`, '#6cbaff', 15);
+    SoundEngine.playAbility();
+    this.emitHudSnapshot();
+  }
+
+  public useAntidote(): void {
+    const h = this.hero;
+    if (this.finished || this.paused || this.antidotes <= 0) return;
+    if (h.poisonTimer <= 0 && h.burnTimer <= 0 && h.bleedTimer <= 0) return;
+    this.antidotes--;
+    h.poisonTimer = 0;
+    h.burnTimer = 0;
+    h.bleedTimer = 0;
+    this.spawnRingEffect(h.x, h.y, 42, 0x58cf68);
+    this.spawnFloatingText(h.x, h.y - 64, 'Cured', '#7df094', 14);
     SoundEngine.playAbility();
     this.emitHudSnapshot();
   }
@@ -700,12 +754,16 @@ export class BattleScene extends Phaser.Scene {
         this.ironSkinTimer = 6 + rank * 0.5;
         this.spawnRingEffect(this.hero.x, this.hero.y, 58, 0x8fa8c2);
         break;
-      case 'grd_taunt':
-        this.spawnRingEffect(this.hero.x, this.hero.y, 180, 0xd4a635);
-        for (const e of this.grid.queryRadius(this.hero.x, this.hero.y, 200, 'enemy')) {
+      case 'grd_taunt': {
+        const radius = 175 + rank * 25;
+        this.spawnRingEffect(this.hero.x, this.hero.y, radius, 0xd4a635);
+        for (const e of this.grid.queryRadius(this.hero.x, this.hero.y, radius, 'enemy')) {
+          e.tauntTimer = 5;
+          e.tauntDamageMult = 0.9 - rank * 0.04;
           this.spawnFloatingText(e.x, e.y - 52, 'Taunted!', '#ffd45e', 11);
         }
         break;
+      }
       case 'grd_shield_wall':
         this.shieldWallTimer = 8;
         this.spawnRingEffect(this.hero.x, this.hero.y, 210, 0x3b6ca8);
@@ -951,6 +1009,8 @@ export class BattleScene extends Phaser.Scene {
         ? (this.battleRageTimer > 0 ? 1.35 : 1) * dbg.damageMultiplier
         : attacker.side === 'ally'
         ? (1 + this.heroStats.commandBonus + (this.battleOrdersTimer > 0 ? 0.25 : 0))
+        : attacker.tauntTimer > 0
+        ? attacker.tauntDamageMult
         : 1;
 
     const extraArmor =
@@ -1004,6 +1064,12 @@ export class BattleScene extends Phaser.Scene {
       if (this.heroStats.frostSlow > 0) {
         defender.slowTimer = 3;
       }
+    }
+
+    // Venomous troops (projectile hits carry their own poison)
+    if (!attacker.isHero && !isRanged && !res.isBlocked && attacker.venomDps > 0) {
+      defender.poisonTimer = 4;
+      defender.poisonDps = attacker.venomDps;
     }
 
     if (res.isBlocked) {
@@ -1146,6 +1212,7 @@ export class BattleScene extends Phaser.Scene {
     this.shieldWallTimer = Math.max(0, this.shieldWallTimer - dt);
     this.rallyTimer = Math.max(0, this.rallyTimer - dt);
     this.chargeTimer = Math.max(0, this.chargeTimer - dt);
+    this.tickDraughts(dt);
 
     // Hero energy & stamina regen
     this.heroEnergy = Math.min(this.heroStats.maxEnergy, this.heroEnergy + this.heroStats.energyRegen * dt);
@@ -1177,6 +1244,7 @@ export class BattleScene extends Phaser.Scene {
 
     // Player hero input update
     this.updateHero(dt);
+    if (this.finished) return;
 
     // Update soldiers AI
     for (const u of this.units) {
@@ -1207,6 +1275,12 @@ export class BattleScene extends Phaser.Scene {
     h.attackCooldown = Math.max(0, h.attackCooldown - dt);
     h.attackAnimTimer = Math.max(0, h.attackAnimTimer - dt);
     h.hitFlashTimer = Math.max(0, h.hitFlashTimer - dt);
+
+    if (h.poisonTimer > 0 && !this.launchData.gameState.debug.godMode) {
+      h.poisonTimer -= dt;
+      h.hp -= h.poisonDps * dt;
+      if (h.hp <= 0) { this.killUnit(h, false); return; }
+    }
 
     let mx = 0;
     let my = 0;
@@ -1271,6 +1345,7 @@ export class BattleScene extends Phaser.Scene {
     u.hitFlashTimer = Math.max(0, u.hitFlashTimer - dt);
     u.slowTimer = Math.max(0, u.slowTimer - dt);
     u.stunTimer = Math.max(0, u.stunTimer - dt);
+    u.tauntTimer = Math.max(0, u.tauntTimer - dt);
 
     if (u.poisonTimer > 0) {
       u.poisonTimer -= dt;
@@ -1286,7 +1361,7 @@ export class BattleScene extends Phaser.Scene {
     if (u.stunTimer > 0) return;
 
     const enemySide = u.side === 'ally' ? 'enemy' : 'ally';
-    const nearest = this.grid.findNearest(u.x, u.y, enemySide, 950);
+    const nearest = u.tauntTimer > 0 ? this.hero : this.grid.findNearest(u.x, u.y, enemySide, 950);
     const decision =
       u.side === 'ally'
         ? decideAlliedBehavior(u, nearest, this.hero.x, this.hero.y, this.command)
@@ -1339,7 +1414,7 @@ export class BattleScene extends Phaser.Scene {
           y: u.y - 16,
           vx: Math.cos(ang) * pSpd,
           vy: Math.sin(ang) * pSpd,
-          damage: u.damage,
+          damage: u.tauntTimer > 0 ? u.damage * u.tauntDamageMult : u.damage,
           armorPen: u.armorPen,
           critChance: u.critChance,
           weaponType: u.weaponType,
@@ -1390,18 +1465,17 @@ export class BattleScene extends Phaser.Scene {
       for (const t of hits) {
         if (p.hitIds.has(t.id)) continue;
         p.hitIds.add(t.id);
-        const dummyAttacker = p.fromHero
-          ? this.hero
-          : ({
-              ...this.hero,
-              isHero: false,
-              damage: p.damage,
-              armorPen: p.armorPen,
-              critChance: p.critChance,
-              weaponType: p.weaponType,
-              side: p.side,
-            } as BattleUnit);
-        this.applyHit(dummyAttacker, t, 1.0, 0, true);
+        // Hit with the stats the shot was fired with, including any ability bonuses
+        const shooter: BattleUnit = {
+          ...this.hero,
+          isHero: p.fromHero,
+          damage: p.damage,
+          armorPen: p.armorPen,
+          critChance: p.critChance,
+          weaponType: p.weaponType,
+          side: p.side,
+        };
+        this.applyHit(shooter, t, 1.0, 0, true);
         if (p.slowDuration > 0) t.slowTimer = Math.max(t.slowTimer, p.slowDuration);
         if (p.poisonDps > 0) {
           t.poisonTimer = 4;
@@ -1461,6 +1535,9 @@ export class BattleScene extends Phaser.Scene {
       heroRemainingEnergy: Math.round(this.heroEnergy),
       healthPotionsLeft: this.healthPotions,
       energyPotionsLeft: this.energyPotions,
+      antidotesLeft: this.antidotes,
+      damageBuffLeft: this.damageBuffTimer,
+      armorBuffLeft: this.armorBuffTimer,
       retreated,
     });
   }
@@ -1470,6 +1547,9 @@ export class BattleScene extends Phaser.Scene {
     const activeWpn = h.activeWeaponSet === 'secondary' && h.equipment.secondaryWeapon ? h.equipment.secondaryWeapon : h.equipment.primaryWeapon;
     const champ = this.units.find((u) => u.isChampion && !u.dead);
     const buffs: { label: string; time: number; color: string }[] = [];
+    if (this.hero.poisonTimer > 0) buffs.push({ label: 'Poisoned', time: Math.ceil(this.hero.poisonTimer), color: '#3b8a42' });
+    if (this.damageBuffTimer > 0) buffs.push({ label: 'Draught', time: Math.ceil(this.damageBuffTimer), color: '#c46c22' });
+    if (this.armorBuffTimer > 0) buffs.push({ label: 'Ironbark', time: Math.ceil(this.armorBuffTimer), color: '#5c6670' });
     if (this.battleRageTimer > 0) buffs.push({ label: 'Rage', time: Math.ceil(this.battleRageTimer), color: '#e05a3c' });
     if (this.ironSkinTimer > 0) buffs.push({ label: 'Iron Skin', time: Math.ceil(this.ironSkinTimer), color: '#7fa8d4' });
     if (this.poisonBladeTimer > 0) buffs.push({ label: 'Venom', time: Math.ceil(this.poisonBladeTimer), color: '#58cf68' });
@@ -1487,6 +1567,7 @@ export class BattleScene extends Phaser.Scene {
       heroMaxStamina: this.heroStats.maxStamina,
       healthPotions: this.healthPotions,
       energyPotions: this.energyPotions,
+      antidotes: this.antidotes,
       activeWeaponName: activeWpn?.name ?? 'Fists',
       activeWeaponSet: h.activeWeaponSet,
       isMounted: Boolean(h.isMounted && h.equipment.mount),

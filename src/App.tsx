@@ -53,7 +53,6 @@ import {
   applyTownDiscount,
   canAfford,
   getSettlementDailyIncome,
-  getTownPriceMultiplier,
   spendGold,
 } from './game/systems/EconomySystem';
 import {
@@ -70,7 +69,9 @@ import {
   isWorldConquered,
   transferSettlementOwnership,
 } from './game/systems/ConquestSystem';
-import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
+import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
+import { getRecruitPriceMultiplier, getRecruitStartingXp } from './game/systems/SettlementUpgrades';
+import { respawnWorldArmies, rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
 import { listSaves, loadGame, saveGame } from './persistence/saveDb';
 import { loadPreferences, savePreferences } from './persistence/preferences';
 
@@ -196,6 +197,9 @@ function IronAndDominionApp() {
         energy: res.heroRemainingEnergy,
         healthPotions: res.healthPotionsLeft,
         energyPotions: res.energyPotionsLeft,
+        antidotes: res.antidotesLeft,
+        damageBuffTimer: res.damageBuffLeft,
+        armorBuffTimer: res.armorBuffLeft,
         kills: cur.hero.kills + res.heroKills,
         battlesWon: cur.hero.battlesWon + (res.victory ? 1 : 0),
       },
@@ -269,7 +273,7 @@ function IronAndDominionApp() {
       // Settlement conquest
       if (cfg.settlementId && !cfg.isChampionDuel) {
         const stDef = SETTLEMENT_MAP[cfg.settlementId];
-        next = transferSettlementOwnership(next, cfg.settlementId, 'player', true);
+        next = transferSettlementOwnership(next, cfg.settlementId, 'player', false);
         settlementConquered = stDef?.name;
         const pq = progressQuests(next, { kind: 'conquer', settlementId: cfg.settlementId });
         next = pq.state;
@@ -313,11 +317,11 @@ function IronAndDominionApp() {
     } else {
       // Defeat penalty: lose small portion of carried gold unless Infinite Gold or retreated
       if (!next.debug.infiniteGold && !res.retreated) {
-        goldEarned = -Math.round(next.gold * 0.12);
+        goldEarned = -Math.round(next.gold * getDefeatGoldLoss(next.difficulty));
         next.gold = Math.max(0, next.gold + goldEarned);
       }
       if (next.difficulty === 'hardcore' && !res.retreated) {
-        showToast('Hardcore defeat! Campaign progress reset recommended.');
+        showToast('Hardcore defeat! Your war chest was plundered.');
       }
     }
 
@@ -652,6 +656,7 @@ function IronAndDominionApp() {
             return {
               ...prev,
               day: prev.day + 1,
+              worldArmies: respawnWorldArmies(prev),
               settlements: nextSettlements,
             };
           });
@@ -695,6 +700,8 @@ function IronAndDominionApp() {
       setGameState(loaded);
       setScreen('GAME');
       setActiveTab('world');
+    } else {
+      setShowSaveModal(true); // latest save is unusable, let the player pick another
     }
   };
 
@@ -883,12 +890,10 @@ function IronAndDominionApp() {
                       setGameState((p) => {
                         if (!p) return p;
                         const def = UNITS[uid];
-                        const townMult = getTownPriceMultiplier(p, currentSettlement.id);
-                        const ngTroopMult = getNgPlusTroopCostMult(p.newGamePlus ?? 0);
                         const cost = getRecruitmentCost(
                           uid,
                           qty,
-                          (FACTIONS[p.hero.faction]?.recruitmentDiscount ?? 1) * townMult * ngTroopMult,
+                          getRecruitPriceMultiplier(p, currentSettlement.id),
                           p.debug.freeRecruitment
                         );
                         if (!canAfford(p, cost)) return p;
@@ -897,7 +902,7 @@ function IronAndDominionApp() {
                           return p;
                         }
                         const paid = spendGold(p, cost);
-                        return { ...paid, army: addUnitsToArmy(paid.army, uid, qty, 0) };
+                        return { ...paid, army: addUnitsToArmy(paid.army, uid, qty, getRecruitStartingXp(p, currentSettlement.id)) };
                       });
                       SoundEngine.playCoin();
                       showToast(`Recruited ${qty}× ${UNITS[uid]?.name}`);
@@ -1130,6 +1135,7 @@ function IronAndDominionApp() {
                   onCastSkill={(slot) => activeSceneRef.current?.castAbilitySlot(slot)}
                   onUseHpPotion={() => activeSceneRef.current?.useHealthPotion()}
                   onUseEnPotion={() => activeSceneRef.current?.useEnergyPotion()}
+                  onUseAntidote={() => activeSceneRef.current?.useAntidote()}
                   onSwapWeapon={() => activeSceneRef.current?.switchWeapon()}
                   onToggleMount={() => activeSceneRef.current?.toggleMount()}
                   onCommand={(cmd: TacticalCommand) => activeSceneRef.current?.setCommand(cmd)}

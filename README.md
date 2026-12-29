@@ -33,6 +33,7 @@ npm test
 | `R` | Mount / dismount |
 | `1` – `6` | Cast assigned combat abilities |
 | `Z` / `X` | Drink Health Potion / Spirit Elixir |
+| `C` | Use Antidote |
 | `Escape` | Pause battle |
 
 ## Architecture

@@ -46,6 +46,13 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 
 A day passes after 10 seconds of travel on the world map. Each battle takes half a day, and resting at a tavern skips to the next morning. A new day brings taxes from your settlements and may bring back defeated armies. Resting several times in a row only earns taxes the first time.
 
+## Settlements and Recruiting
+
+- **Barracks** only recruit for you in your starting settlement and in settlements you have conquered. Free settlements and outlaw camps have no barracks.
+- **Taverns** let you hire one of each mercenary per day across all towns, at double price in another kingdom.
+- **Entry fees:** your own kingdom, conquered settlements, free settlements and outlaw camps are free to visit. Another kingdom charges 40g (1★) to 600g (6★) for the day.
+- **War:** conquering any settlement of another kingdom puts you at war with all of it. Its remaining settlements can only be assaulted, not visited.
+
 ## Architecture
 
 - **`src/data/`**: Data-driven definitions for 6 playable civilizations, 12 hero archetypes, 62 military units & 6 legendary champions, 110+ weapons/armor/mounts/accessories, 10 runes, 6 interconnected skill trees (37 skills), 44 conquerable settlements, and 18 handcrafted multi-stage faction quest chains + repeatable quest generator.

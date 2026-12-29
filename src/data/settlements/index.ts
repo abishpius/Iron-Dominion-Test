@@ -8,6 +8,7 @@ const CAPITAL_SERVICES: BuildingType[] = ['town_hall', 'barracks', 'weaponsmith'
 const OUTPOST_SERVICES: BuildingType[] = ['town_hall', 'barracks', 'tavern', 'apothecary'];
 
 // Coordinates carefully mapped onto our generated world_map_bg continent illustration
+// Free settlements and outlaw camps have no barracks; only the six kingdoms raise troops
 export const SETTLEMENTS: SettlementDef[] = [
   // =========================================================================
   // 1. AURELLIAN DOMINION (West lush green kingdom)
@@ -279,7 +280,7 @@ export const SETTLEMENTS: SettlementDef[] = [
   {
     id: 'westmill', name: 'Westmill Hamlet', faction: 'neutral', initialOwner: 'neutral',
     tier: 'village', difficulty: 1, x: 0.21, y: 0.59, biome: 'grass',
-    services: VILLAGE_SERVICES, baseIncome: 95, rulerName: 'Miller Owen',
+    services: ['town_hall', 'weaponsmith', 'apothecary', 'tavern'], baseIncome: 95, rulerName: 'Miller Owen',
     description: 'Independent farming hamlet squeezed between Aurellian marches and the coast.',
     garrisonComposition: [{ unitId: 'aur_militia', count: 5 }, { unitId: 'bandit_archer', count: 2 }],
     conquestGold: 360, conquestXp: 210, connectedTo: ['oakford', 'highbrook', 'redwood_hideout'],
@@ -295,7 +296,7 @@ export const SETTLEMENTS: SettlementDef[] = [
   {
     id: 'crossroads_post', name: 'Crossroads Post', faction: 'neutral', initialOwner: 'neutral',
     tier: 'trading_post', difficulty: 2, x: 0.38, y: 0.57, biome: 'grass',
-    services: ['town_hall', 'barracks', 'weaponsmith', 'armorer', 'blacksmith', 'apothecary', 'tavern', 'arena'],
+    services: ['town_hall', 'weaponsmith', 'armorer', 'blacksmith', 'apothecary', 'tavern', 'arena'],
     baseIncome: 290, rulerName: 'Captain Garrick',
     description: 'Neutral free-market fort and famous continental gladiator arena.',
     garrisonComposition: [{ unitId: 'merc_veteran', count: 8 }, { unitId: 'merc_crossbow', count: 6 }],
@@ -304,7 +305,7 @@ export const SETTLEMENTS: SettlementDef[] = [
   {
     id: 'iron_pass', name: 'Iron Pass Outpost', faction: 'bandits', initialOwner: 'bandits',
     tier: 'outpost', difficulty: 2, x: 0.37, y: 0.27, biome: 'snow',
-    services: OUTPOST_SERVICES, baseIncome: 165, rulerName: 'Varg One-Eye',
+    services: ['town_hall', 'tavern', 'apothecary'], baseIncome: 165, rulerName: 'Varg One-Eye',
     description: 'Deserters and raiders taxing caravans crossing between north and west.',
     garrisonComposition: [{ unitId: 'bandit_raider', count: 9 }, { unitId: 'bandit_archer', count: 6 }],
     conquestGold: 920, conquestXp: 520, connectedTo: ['stonewatch', 'pinewatch'],
@@ -312,7 +313,7 @@ export const SETTLEMENTS: SettlementDef[] = [
   {
     id: 'wind_pass', name: 'Wind Pass Fort', faction: 'neutral', initialOwner: 'neutral',
     tier: 'outpost', difficulty: 3, x: 0.69, y: 0.33, biome: 'steppe',
-    services: ['town_hall', 'barracks', 'blacksmith', 'apothecary', 'tavern'],
+    services: ['town_hall', 'blacksmith', 'apothecary', 'tavern'],
     baseIncome: 250, rulerName: 'Warden Ren',
     description: 'Mercenary border keep linking the Steppe Khanate and Eastern Shogunate.',
     garrisonComposition: [{ unitId: 'merc_veteran', count: 10 }, { unitId: 'sho_bowman', count: 8 }, { unitId: 'ste_scout_rider', count: 4 }],
@@ -345,7 +346,7 @@ export const SETTLEMENTS: SettlementDef[] = [
   {
     id: 'sellsword_haven', name: 'Sellsword Haven', faction: 'neutral', initialOwner: 'neutral',
     tier: 'trading_post', difficulty: 3, x: 0.56, y: 0.62, biome: 'steppe',
-    services: ['town_hall', 'barracks', 'weaponsmith', 'armorer', 'tavern', 'arena'],
+    services: ['town_hall', 'weaponsmith', 'armorer', 'tavern', 'arena'],
     baseIncome: 310, rulerName: 'Captain Mara',
     description: 'Rough border camp where free companies from all six realms offer blades for coin.',
     garrisonComposition: [{ unitId: 'merc_veteran', count: 12 }, { unitId: 'merc_crossbow', count: 8 }, { unitId: 'bandit_rider', count: 5 }],
@@ -362,7 +363,7 @@ export const SETTLEMENTS: SettlementDef[] = [
   {
     id: 'emerald_cove', name: 'Emerald Cove', faction: 'neutral', initialOwner: 'neutral',
     tier: 'village', difficulty: 2, x: 0.27, y: 0.65, biome: 'coastal',
-    services: TOWN_SERVICES, baseIncome: 195, rulerName: 'Harbormaster Nino',
+    services: ['town_hall', 'weaponsmith', 'armorer', 'apothecary', 'tavern', 'stable'], baseIncome: 195, rulerName: 'Harbormaster Nino',
     description: 'Hidden smuggler bay trading northern iron for southern spices.',
     garrisonComposition: [{ unitId: 'mer_sword_merc', count: 7 }, { unitId: 'mer_crossbow_novice', count: 5 }],
     conquestGold: 780, conquestXp: 440, connectedTo: ['westmill', 'saltbrook'], isHidden: false,

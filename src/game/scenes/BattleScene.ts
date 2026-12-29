@@ -320,9 +320,15 @@ export class BattleScene extends Phaser.Scene {
         this.heroAttack(ptr.worldX, ptr.worldY);
       }
     });
-    this.input.on('pointerup', () => {
+    // On the window, so releasing over a button or outside the canvas also stops the attack
+    const releaseAttack = () => {
       this.pointerDown = false;
-    });
+    };
+    const releaseEvents = ['pointerup', 'pointercancel', 'blur'];
+    releaseEvents.forEach((e) => window.addEventListener(e, releaseAttack));
+    const stopListening = () => releaseEvents.forEach((e) => window.removeEventListener(e, releaseAttack));
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, stopListening);
+    this.events.once(Phaser.Scenes.Events.DESTROY, stopListening);
 
     // Expose safe control hooks for React HUD buttons
     this.events.emit('ready');

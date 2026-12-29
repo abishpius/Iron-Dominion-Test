@@ -3,6 +3,7 @@ import { Crown, Coins } from 'lucide-react';
 import { GameState } from '../data/types';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
 import { SETTLEMENTS } from '../data/settlements';
+import { isAtWarWith } from '../game/systems/SettlementAccess';
 import { getRelationLabel } from '../game/systems/FactionSystem';
 import { formatGold, getEffectiveSecurity, getSettlementDailyIncome, getTotalKingdomIncome } from '../game/systems/EconomySystem';
 import { isWorldConquered } from '../game/systems/ConquestSystem';
@@ -143,7 +144,7 @@ export const KingdomPanel: React.FC<KingdomPanelProps> = ({
                       </div>
                     </div>
                     <div className="font-mono text-right shrink-0">
-                      <div className="font-bold">{getRelationLabel(rel)}</div>
+                      <div className="font-bold">{isAtWarWith(state, fid) ? 'At War' : getRelationLabel(rel)}</div>
                       <div className="text-[10px] text-[#6e5233]">{rel}</div>
                     </div>
                   </div>

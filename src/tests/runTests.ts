@@ -17,6 +17,7 @@ import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDaily
 import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
+import { canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
 import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
@@ -481,6 +482,76 @@ test('Battles take half a day and repeated rests earn no extra taxes', () => {
   assert.deepEqual([state.day, tax()], [5, start + income * 3]);
   state = restUntilTomorrow(advanceTravelTime(state, TRAVEL_SECONDS_PER_DAY));
   assert.deepEqual([state.day, tax()], [7, start + income * 5]);
+});
+
+test('Barracks only serve the home settlement and conquered ones', () => {
+  const state = { ...newState(), gold: 5000 };
+  const home = state.homeSettlementId;
+  assert.deepEqual(SETTLEMENTS.filter((s) => canUseBarracks(state, s.id)).map((s) => s.id), [home]);
+  assert.equal(recruitAt(state, home, 'aur_militia', 1).error, undefined);
+  assert.ok(recruitAt(state, 'highbrook', 'aur_militia', 1).error);
+  const conquered = transferSettlementOwnership(state, 'willowrest', 'player', false);
+  assert.equal(canUseBarracks(conquered, 'willowrest'), true);
+  for (const s of SETTLEMENTS) {
+    if (s.faction === 'neutral' || s.faction === 'bandits') assert.ok(!s.services.includes('barracks'), s.id);
+  }
+  const { homeSettlementId: _, ...old } = { ...state, discoveredLocations: ['highbrook', 'oakford'] };
+  assert.equal(migrateSave(old)!.homeSettlementId, 'highbrook');
+});
+
+test('Other kingdoms charge a daily entry fee that grows with city level', () => {
+  const state = { ...newState(), gold: 1000 };
+  for (const id of ['oakford', 'crownspire', 'westmill', 'iron_pass']) assert.equal(getEntryFee(state, id), 0, id);
+  const fees = ['willowrest', 'mizuhara', 'red_lotus', 'dragonwatch', 'frost_isle', 'jade_throne'].map((id) => getEntryFee(state, id));
+  assert.ok(fees.every((f, i) => f > (fees[i - 1] ?? 0)), fees.join());
+  assert.equal(getEntryFee(transferSettlementOwnership(state, 'willowrest', 'player', false), 'willowrest'), 0);
+
+  const paid = payEntryFee(state, 'willowrest')!;
+  assert.equal(paid.gold, 1000 - fees[0]);
+  assert.equal(getEntryFee(paid, 'willowrest'), 0);
+  assert.equal(getEntryFee(paid, 'mizuhara'), fees[1]);
+  assert.equal(getEntryFee(restUntilTomorrow(paid), 'willowrest'), fees[0]);
+  assert.equal(payEntryFee({ ...state, gold: fees[0] - 1 }, 'willowrest'), null);
+  assert.equal(getEntryFee(createNewGamePlusState(paid), 'willowrest'), fees[0]);
+});
+
+test('Taverns hire out one of each mercenary per day, at double price abroad', () => {
+  const state = { ...newState(), gold: 9000 };
+  const price = getRecruitCostAt(state, 'oakford', 'merc_veteran', 1);
+  assert.equal(getRecruitCostAt(state, 'westmill', 'merc_veteran', 1), price);
+  assert.ok(Math.abs(getRecruitCostAt(state, 'willowrest', 'merc_veteran', 1) - price * 2) <= 1);
+  const hired = recruitAt(state, 'oakford', 'merc_veteran', 1).state;
+  assert.equal(hired.gold, 9000 - price);
+  assert.ok(recruitAt(hired, 'westmill', 'merc_veteran', 1).error);
+  assert.equal(recruitAt(hired, 'westmill', 'merc_crossbow', 1).error, undefined);
+  assert.equal(recruitAt(restUntilTomorrow(hired), 'oakford', 'merc_veteran', 1).error, undefined);
+});
+
+test('Conquering a kingdom settlement closes the rest of that kingdom', () => {
+  const state = { ...newState(), gold: 9000 };
+  const visiting = payEntryFee(state, 'mizuhara')!;
+  assert.equal(canEnterFreely(visiting, 'mizuhara'), true);
+
+  const war = transferSettlementOwnership(visiting, 'willowrest', 'player', false);
+  assert.equal(isAtWarWith(war, 'shogunate'), true);
+  for (const s of SETTLEMENTS) assert.equal(isHostileSettlement(war, s.id), s.faction === 'shogunate' && s.id !== 'willowrest', s.id);
+  assert.equal(canEnterFreely(war, 'willowrest'), true);
+  assert.equal(canEnterFreely(war, 'mizuhara'), false); // even though today was paid for
+  assert.equal(payEntryFee(war, 'jade_throne'), null);
+  assert.equal(canEnterFreely(transferSettlementOwnership(war, 'mizuhara', 'player', false), 'mizuhara'), true);
+
+  // Taking land from the hero's own kingdom, free settlements or outlaws starts no war
+  for (const id of ['highbrook', 'westmill', 'iron_pass']) {
+    const after = transferSettlementOwnership(state, id, 'player', false);
+    assert.ok(!SETTLEMENTS.some((s) => isHostileSettlement(after, s.id)), id);
+  }
+  assert.equal(isAtWarWith(createNewGamePlusState(war), 'shogunate'), false);
+});
+
+test('Every hero opens the Skills page on a tree they start with', () => {
+  for (const a of HERO_ARCHETYPES) {
+    assert.ok(a.startingSkills.some((id) => SKILLS[id].tree === a.mainSkillTree), a.id);
+  }
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

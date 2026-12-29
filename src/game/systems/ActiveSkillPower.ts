@@ -14,6 +14,7 @@ export interface ActiveSkillPower {
   battleRageDamage: number;
   battleRageSpeed: number;
   rapidFireSpeed: number;
+  poisonBladeDps: number;
   cavalryCharge: ChargePower;
   thunderCharge: ChargePower;
   rallySpeed: number;
@@ -35,6 +36,7 @@ export function getActiveSkillPower(skills: HeroState['skills']): ActiveSkillPow
     battleRageDamage: scale('war_battle_rage', 0.35, 0.1),
     battleRageSpeed: scale('war_battle_rage', 0.35, 0.08),
     rapidFireSpeed: scale('rng_rapid_fire', 0.55, 0.14),
+    poisonBladeDps: scale('ass_poison_blade', 12, 4),
     cavalryCharge: { damageMult: scale('cav_cavalry_charge', 1.85, 0.35), radius: 68, stunSec: 0.8 },
     thunderCharge: {
       damageMult: scale('cav_thunder_charge', 2.4, 0.5),

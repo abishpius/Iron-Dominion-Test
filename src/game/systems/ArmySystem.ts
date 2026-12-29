@@ -126,6 +126,11 @@ export function addUnitsToArmy(army: ArmyStack[], unitId: string, count: number,
   ];
 }
 
+export function canFitPromotion(state: GameState, unitId: string, targetUnitId: string): boolean {
+  const extra = (UNITS[targetUnitId]?.leadershipCost ?? 1) - (UNITS[unitId]?.leadershipCost ?? 1);
+  return extra <= 0 || getUsedCapacity(state.army) + extra <= getArmyCapacity(state);
+}
+
 export function promoteStack(
   army: ArmyStack[],
   stackId: string,

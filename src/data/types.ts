@@ -279,6 +279,7 @@ export interface UnitDef {
   weaponType: WeaponType;
   special?: string;
   venomDps?: number; // poison per second applied by melee hits
+  lifesteal?: number; // share of melee damage healed
   promotesTo?: string[];
   promotionCost?: number;
   primaryColor: string;
@@ -635,6 +636,7 @@ export interface GameState {
   version: number;
   saveSlotId: string;
   campaignName: string;
+  campaignId: string; // shared by every save of one campaign
   difficulty: DifficultyMode;
   worldMode: WorldActivityMode;
   day: number;

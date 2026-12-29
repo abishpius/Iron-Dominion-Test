@@ -2,6 +2,7 @@ import React from 'react';
 import { Coins, Swords, Shield } from 'lucide-react';
 import { EncounterState, GameState } from '../data/types';
 import { UNITS } from '../data/units';
+import { getArmyCapacity, getUsedCapacity } from '../game/systems/ArmySystem';
 import { canAfford, formatGold } from '../game/systems/EconomySystem';
 
 interface EncounterModalProps {
@@ -27,6 +28,8 @@ export const EncounterModal: React.FC<EncounterModalProps> = ({
 }) => {
   const isPeaceful = encounter.kind === 'merchant' || encounter.kind === 'treasure';
   const isMerc = encounter.kind === 'mercenaries';
+  const hireLeadership = (UNITS[encounter.hireUnitId ?? '']?.leadershipCost ?? 1) * (encounter.hireCount ?? 0);
+  const canLeadHires = getUsedCapacity(state.army) + hireLeadership <= getArmyCapacity(state);
 
   return (
     <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
@@ -68,7 +71,8 @@ export const EncounterModal: React.FC<EncounterModalProps> = ({
             <>
               <button
                 onClick={onHire}
-                disabled={!canAfford(state, encounter.hireCost ?? 0)}
+                disabled={!canAfford(state, encounter.hireCost ?? 0) || !canLeadHires}
+                title={canLeadHires ? undefined : 'Not enough army capacity'}
                 className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 Hire {encounter.hireCount}× ({encounter.hireCost}g)

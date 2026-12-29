@@ -43,6 +43,7 @@ import { allocateAttribute, allocateProficiency, grantHeroXp, upgradeSkill, xpFo
 import {
   addUnitsToArmy,
   applyFormationPreset,
+  canFitPromotion,
   getArmyCapacity,
   getRecruitmentCost,
   getUsedCapacity,
@@ -63,7 +64,7 @@ import {
   getTargetSlotForItem,
 } from './game/systems/EquipmentSystem';
 import { generateBattleLoot } from './game/systems/LootSystem';
-import { completeQuest, progressQuests } from './game/systems/QuestSystem';
+import { acceptQuest, canPostContract, completeQuest, progressQuests } from './game/systems/QuestSystem';
 import {
   getNgPlusTroopCostMult,
   isWorldConquered,
@@ -72,7 +73,7 @@ import {
 import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from './game/systems/SettlementUpgrades';
 import { respawnWorldArmies, rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
-import { listSaves, loadGame, saveGame } from './persistence/saveDb';
+import { autoSave, listSaves, loadGame, saveGame } from './persistence/saveDb';
 import { loadPreferences, savePreferences } from './persistence/preferences';
 
 import { GameErrorBoundary } from './components/GameErrorBoundary';
@@ -118,6 +119,7 @@ function IronAndDominionApp() {
   const phaserGameRef = useRef<Phaser.Game | null>(null);
   const activeSceneRef = useRef<BattleScene | null>(null);
   const travelEncounterCooldown = useRef(0);
+  const isTitleSandbox = useRef(false); // the title screen's practice battle is never saved
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -135,6 +137,17 @@ function IronAndDominionApp() {
     savePreferences(next);
     SoundEngine.setVolumes(next.musicVolume, next.sfxVolume);
   }, []);
+
+  // Keep progress when the app is hidden or closed, which phones may do without warning
+  useEffect(() => {
+    if (screen !== 'GAME') return;
+    const onHidden = () => {
+      const cur = stateRef.current;
+      if (document.visibilityState === 'hidden' && cur && !isTitleSandbox.current) autoSave(cur).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
+  }, [screen]);
 
   // Destroy Phaser helper
   const destroyPhaser = useCallback(() => {
@@ -327,7 +340,7 @@ function IronAndDominionApp() {
 
     setGameState(next);
     // Auto-save after battle
-    saveGame('autosave', 'Auto-Save', next).then(() => setHasSaves(true)).catch(() => {});
+    autoSave(next).then(() => setHasSaves(true)).catch(() => {});
 
     setBattleSummary({
       victory: res.victory,
@@ -550,7 +563,6 @@ function IronAndDominionApp() {
       const cur = stateRef.current;
 
       if (cur && !cur.activeEncounter) {
-        dayTimer += dt;
         const travelSpeed = cur.hero.isMounted && cur.hero.equipment.mount ? 0.085 : 0.06;
 
         let kx = 0;
@@ -563,6 +575,7 @@ function IronAndDominionApp() {
         const keyMoving = kx !== 0 || ky !== 0;
         const clickMoving = !keyMoving && cur.travelTargetX !== null && cur.travelTargetY !== null;
         const moving = keyMoving || clickMoving;
+        if (moving) dayTimer += dt;
 
         if (keyMoving) {
           const len = Math.hypot(kx, ky);
@@ -571,7 +584,7 @@ function IronAndDominionApp() {
 
           travelEncounterCooldown.current += dt;
           let triggeredEncounter: GameState['activeEncounter'] = null;
-          if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 0.032) {
+          if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 1.9 * dt) {
             travelEncounterCooldown.current = 0;
             triggeredEncounter = rollTravelEncounter(cur);
             if (triggeredEncounter) heldKeys.clear();
@@ -610,7 +623,7 @@ function IronAndDominionApp() {
           } else {
             travelEncounterCooldown.current += dt;
             let triggeredEncounter: GameState['activeEncounter'] = null;
-            if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 0.032) {
+            if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 1.9 * dt) {
               travelEncounterCooldown.current = 0;
               triggeredEncounter = rollTravelEncounter(cur);
             }
@@ -632,7 +645,7 @@ function IronAndDominionApp() {
               };
             });
           }
-        } else if (dayTimer > 1.2) {
+        } else {
           // Gentle patrol movement when idle
           setGameState((prev) =>
             prev ? { ...prev, worldArmies: tickWorldArmies(prev, dt) } : prev
@@ -679,6 +692,8 @@ function IronAndDominionApp() {
   // Start campaign handler
   const handleStartCampaign = (params: Parameters<typeof createNewGameState>[0]) => {
     const fresh = createNewGameState(params);
+    isTitleSandbox.current = false;
+    setVictoryDismissed(false);
     setGameState(fresh);
     setScreen('GAME');
     setActiveTab('world');
@@ -697,7 +712,9 @@ function IronAndDominionApp() {
     }
     const loaded = await loadGame(saves[0].slotId);
     if (loaded) {
-      setGameState(loaded);
+      isTitleSandbox.current = false;
+      setVictoryDismissed(false);
+      setGameState({ ...loaded, currentSettlementId: null });
       setScreen('GAME');
       setActiveTab('world');
     } else {
@@ -717,6 +734,7 @@ function IronAndDominionApp() {
     temp.hero.level = 12;
     temp.hero.attributes = { strength: 26, dexterity: 18, constitution: 24, spirit: 16, leadership: 22 };
     temp.debug.enabled = true;
+    isTitleSandbox.current = true;
     setGameState(temp);
     setScreen('GAME');
     launchBattle(
@@ -865,9 +883,7 @@ function IronAndDominionApp() {
                       setActiveTab('world');
                     }}
                     onAcceptQuest={(qid) => {
-                      setGameState((p) =>
-                        p ? { ...p, quests: p.quests.map((q) => (q.id === qid ? { ...q, status: 'active' } : q)) } : p
-                      );
+                      setGameState((p) => (p ? acceptQuest(p, qid) : p));
                       SoundEngine.playCoin();
                       showToast('Quest accepted! Open Quests to track it.');
                     }}
@@ -875,13 +891,14 @@ function IronAndDominionApp() {
                       setGameState((p) => {
                         if (!p) return p;
                         const next = completeQuest(p, qid, choiceId);
-                        saveGame('autosave', 'Auto-Save', next).catch(() => {});
+                        autoSave(next).catch(() => {});
                         return next;
                       });
                       SoundEngine.playVictory();
                       showToast('Quest completed! Rewards granted.');
                     }}
                     onRefreshQuests={() => {
+                      if (!canPostContract(gameState, currentSettlement.id)) return;
                       const q = generateRepeatableQuest(currentSettlement.id, gameState.hero.level);
                       setGameState((p) => (p ? { ...p, quests: [q, ...p.quests] } : p));
                       showToast(`New contract posted: ${q.title}`);
@@ -1240,7 +1257,8 @@ function IronAndDominionApp() {
                   onAssignActiveSlot={(slotIdx, skillId) => {
                     setGameState((p) => {
                       if (!p) return p;
-                      const slots = [...p.hero.activeAbilitySlots];
+                      // An ability can only sit in one slot, otherwise it would dodge its own cooldown
+                      const slots = p.hero.activeAbilitySlots.map((s) => (s === skillId ? null : s));
                       slots[slotIdx] = skillId || null;
                       return { ...p, hero: { ...p.hero, activeAbilitySlots: slots } };
                     });
@@ -1285,7 +1303,7 @@ function IronAndDominionApp() {
                       const cost = p.debug.freeRecruitment
                         ? 0
                         : Math.round((u?.promotionCost ?? 150) * getNgPlusTroopCostMult(p.newGamePlus ?? 0));
-                      if (!stack || !canAfford(p, cost)) return p;
+                      if (!stack || !canAfford(p, cost) || !canFitPromotion(p, stack.unitId, targetUnitId)) return p;
                       const paid = spendGold(p, cost);
                       return { ...paid, army: promoteStack(paid.army, stackId, targetUnitId, 1) };
                     });
@@ -1309,9 +1327,7 @@ function IronAndDominionApp() {
                     setActiveTab('world');
                   }}
                   onAcceptQuest={(qid) => {
-                    setGameState((p) =>
-                      p ? { ...p, quests: p.quests.map((q) => (q.id === qid ? { ...q, status: 'active' } : q)) } : p
-                    );
+                    setGameState((p) => (p ? acceptQuest(p, qid) : p));
                     showToast('Quest accepted!');
                   }}
                   onCompleteQuest={(qid, choiceId) => {
@@ -1376,6 +1392,7 @@ function IronAndDominionApp() {
                     setGameState((p) => (p ? { ...p, worldMode } : p))
                   }
                   onReturnToTitle={() => {
+                    if (!isTitleSandbox.current) autoSave(gameState).then(() => setHasSaves(true)).catch(() => {});
                     destroyPhaser();
                     SoundEngine.stopMusic();
                     setScreen('TITLE');
@@ -1499,7 +1516,7 @@ function IronAndDominionApp() {
                 settlement={preBattleSettlement}
                 onCancel={() => setPreBattleSettlementId(null)}
                 onAssault={() => {
-                  saveGame('autosave', 'Before Conquest', gameState).catch(() => {});
+                  autoSave(gameState).catch(() => {});
                   startSettlementAssault(preBattleSettlement.id, 1);
                 }}
               />
@@ -1630,7 +1647,8 @@ function IronAndDominionApp() {
             onClose={() => setShowSaveModal(false)}
             onLoaded={(loaded) => {
               setVictoryDismissed(false);
-              setGameState(loaded);
+              isTitleSandbox.current = false;
+              setGameState({ ...loaded, currentSettlementId: null });
               setScreen('GAME');
               setActiveTab('world');
               setHasSaves(true);

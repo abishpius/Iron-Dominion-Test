@@ -3,6 +3,40 @@ import { createItemInstance } from '../../data/items';
 import { addUnitsToArmy } from './ArmySystem';
 import { grantHeroXp } from './ProgressionSystem';
 
+const MAX_OPEN_CONTRACTS = 3;
+const MAX_FINISHED_CONTRACTS = 20;
+
+/** Finishes conquest objectives for settlements the player already holds. */
+function settleOwnedConquests(q: QuestState, state: GameState): QuestState {
+  let next = q;
+  while (next.status === 'active') {
+    const stage = next.stages[next.currentStage];
+    if (stage?.targetType !== 'conquer' || !stage.targetId) break;
+    if (state.settlements[stage.targetId]?.owner !== 'player') break;
+    const stages = next.stages.map((s, i) => (i === next.currentStage ? { ...s, progress: s.targetCount } : s));
+    next =
+      next.currentStage < stages.length - 1
+        ? { ...next, stages, currentStage: next.currentStage + 1 }
+        : { ...next, stages, status: 'ready' };
+  }
+  return next;
+}
+
+export function acceptQuest(state: GameState, questId: string): GameState {
+  return {
+    ...state,
+    quests: state.quests.map((q) =>
+      q.id === questId && q.status === 'available' ? settleOwnedConquests({ ...q, status: 'active' }, state) : q
+    ),
+  };
+}
+
+/** Whether a settlement still has room on its board for another contract. */
+export function canPostContract(state: GameState, settlementId: string): boolean {
+  const open = state.quests.filter((q) => !q.isChain && q.status === 'available' && q.giverSettlementId === settlementId);
+  return open.length < MAX_OPEN_CONTRACTS;
+}
+
 export function progressQuests(
   state: GameState,
   event:
@@ -23,7 +57,7 @@ export function progressQuests(
       if (event.kind === 'arena_win' && st.targetType === 'arena_win') hit = true;
       if (event.kind === 'win_battles' && st.targetType === 'win_battles') hit = true;
       if (event.kind === 'defeat_army' && st.targetType === 'defeat_army') {
-        if (!event.questId || event.questId === q.id) hit = true;
+        if (event.questId === q.id) hit = true;
       }
       if (!hit) return st;
       return { ...st, progress: Math.min(st.targetCount, st.progress + 1) };
@@ -32,8 +66,13 @@ export function progressQuests(
     const cur = stages[q.currentStage];
     if (cur && cur.progress >= cur.targetCount) {
       if (q.currentStage < stages.length - 1) {
-        updates.push(`Quest updated: ${q.title} — ${stages[q.currentStage + 1].title}`);
-        return { ...q, stages, currentStage: q.currentStage + 1 };
+        const advanced = settleOwnedConquests({ ...q, stages, currentStage: q.currentStage + 1 }, state);
+        updates.push(
+          advanced.status === 'ready'
+            ? `Quest ready to turn in: ${q.title}`
+            : `Quest updated: ${q.title} — ${advanced.stages[advanced.currentStage].title}`
+        );
+        return advanced;
       }
       updates.push(`Quest ready to turn in: ${q.title}`);
       return { ...q, stages, status: 'ready' as const };
@@ -84,6 +123,11 @@ export function completeQuest(state: GameState, questId: string, choiceId?: stri
     };
   }
 
+  let finishedContracts = 0;
+  const quests = state.quests
+    .map((it) => (it.id === questId ? { ...it, status: 'completed' as const } : it))
+    .filter((it) => it.isChain || it.status !== 'completed' || it.id === questId || ++finishedContracts < MAX_FINISHED_CONTRACTS);
+
   return {
     ...state,
     gold: state.gold + q.rewardGold + bonusGold,
@@ -93,7 +137,7 @@ export function completeQuest(state: GameState, questId: string, choiceId?: stri
     army,
     settlements,
     factionRelations: rel,
-    quests: state.quests.map((it) => (it.id === questId ? { ...it, status: 'completed' } : it)),
+    quests,
     worldEvents: [
       { id: `ev_${Date.now()}`, text: `Completed quest "${q.title}" (+${q.rewardGold + bonusGold}g, +${q.rewardXp + bonusXp} XP).`, day: state.day },
       ...state.worldEvents.slice(0, 19),

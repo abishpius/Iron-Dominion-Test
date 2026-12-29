@@ -28,6 +28,9 @@ export interface DerivedHeroStats {
   burnDps: number;
   frostSlow: number;
   commandBonus: number;
+  allyArmorBonus: number; // flat armor granted to soldiers
+  allyDefenseShare: number; // share of damage soldiers shrug off
+  troopXpMult: number;
   armyCapacity: number;
   physicalResistPct: number;
   backstabBonus: number; // extra damage share on rear hits and criticals
@@ -66,6 +69,7 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
   let energyRegenBonus = 0;
   let flatDamageRune = 0;
   let commandBonus = 0;
+  let allyDefenseShare = 0;
   let mountSpeed = 0;
   let mountHp = 0;
 
@@ -109,7 +113,7 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
         case 'block': blockBonus += rune.value; break;
         case 'energy_regen': energyRegenBonus += rune.value; break;
         case 'damage': flatDamageRune += rune.value; break;
-        case 'command': commandBonus += rune.value; break;
+        case 'command': commandBonus += rune.value; allyDefenseShare += rune.value; break;
       }
     }
   });
@@ -231,6 +235,9 @@ export function computeHeroStats(hero: HeroState): DerivedHeroStats {
     burnDps,
     frostSlow,
     commandBonus,
+    allyArmorBonus: cmdInspireRank * 4,
+    allyDefenseShare: Math.min(0.4, allyDefenseShare),
+    troopXpMult: 1 + cmdGrandRank * 0.1,
     armyCapacity,
     physicalResistPct,
     backstabBonus: (hero.skills['ass_backstab'] ?? 0) * 0.18,

@@ -28,7 +28,7 @@ export const SKILLS: Record<string, SkillDef> = {
   grd_defensive_stance: {
     id: 'grd_defensive_stance', name: 'Defensive Stance', tree: 'guardian', kind: 'passive', maxRank: 5,
     reqLevel: 3, reqSkill: 'grd_shield_bash', energyCost: 0, cooldown: 0,
-    description: 'Passive: Greatly improves block chance and arrow resistance.',
+    description: 'Passive: Improves block chance and armor.',
     effectPerRank: '+5% block chance & +6 armor per rank',
     color: '#4e7eb8', row: 1, col: 0,
   },
@@ -190,7 +190,7 @@ export const SKILLS: Record<string, SkillDef> = {
   cav_mounted_combat: {
     id: 'cav_mounted_combat', name: 'Mounted Combat', tree: 'cavalry', kind: 'passive', maxRank: 5,
     reqLevel: 1, energyCost: 0, cooldown: 0,
-    description: 'Passive: Boosts speed, health, and damage while riding any mount.',
+    description: 'Passive: Boosts speed and damage while riding any mount.',
     effectPerRank: '+6% mounted dmg & +10px speed per rank',
     color: '#b57b24', row: 0, col: 0,
   },

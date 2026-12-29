@@ -3,6 +3,7 @@ import { ArrowUpCircle, Coins, Trash2 } from 'lucide-react';
 import { FormationPreset, FormationZone, GameState } from '../data/types';
 import { UNITS } from '../data/units';
 import {
+  canFitPromotion,
   getArmyCapacity,
   getUsedCapacity,
 } from '../game/systems/ArmySystem';
@@ -184,7 +185,7 @@ export const ArmyPanel: React.FC<ArmyPanelProps> = ({
                           <button
                             key={targetId}
                             onClick={() => onPromoteStack(s.stackId, targetId)}
-                            disabled={!canAfford(state, promoCost)}
+                            disabled={!canAfford(state, promoCost) || !canFitPromotion(state, s.unitId, targetId)}
                             className="btn-gold px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <ArrowUpCircle className="w-3 h-3" />

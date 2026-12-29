@@ -67,6 +67,11 @@ export async function saveGame(slotId: string, name: string, state: GameState): 
   return meta;
 }
 
+/** Saves to the campaign's own autosave slot, so campaigns never overwrite each other. */
+export function autoSave(state: GameState): Promise<SaveMeta> {
+  return saveGame(`autosave_${state.campaignId}`, `${state.hero.name}'s Campaign (Auto-Save)`, state);
+}
+
 export async function listSaves(): Promise<SaveMeta[]> {
   try {
     const db = await openDb();

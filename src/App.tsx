@@ -53,7 +53,6 @@ import {
   applyMaterialDiscount,
   applyTownDiscount,
   canAfford,
-  getSettlementDailyIncome,
   spendGold,
 } from './game/systems/EconomySystem';
 import {
@@ -72,7 +71,8 @@ import {
 } from './game/systems/ConquestSystem';
 import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from './game/systems/SettlementUpgrades';
-import { respawnWorldArmies, rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
+import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
+import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
 import { autoSave, listSaves, loadGame, saveGame } from './persistence/saveDb';
 import { loadPreferences, savePreferences } from './persistence/preferences';
 
@@ -252,6 +252,9 @@ function IronAndDominionApp() {
       });
       return;
     }
+
+    // Once per battle, so a multi-stage siege counts as one
+    next = advanceBattleTime(next);
 
     let xpEarned = 0;
     let goldEarned = 0;
@@ -513,7 +516,6 @@ function IronAndDominionApp() {
   useEffect(() => {
     if (screen !== 'GAME' || activeTab !== 'world') return;
     let last = performance.now();
-    let dayTimer = 0;
     let rafId = 0;
     const heldKeys = new Set<string>();
 
@@ -575,7 +577,6 @@ function IronAndDominionApp() {
         const keyMoving = kx !== 0 || ky !== 0;
         const clickMoving = !keyMoving && cur.travelTargetX !== null && cur.travelTargetY !== null;
         const moving = keyMoving || clickMoving;
-        if (moving) dayTimer += dt;
 
         if (keyMoving) {
           const len = Math.hypot(kx, ky);
@@ -652,28 +653,8 @@ function IronAndDominionApp() {
           );
         }
 
-        // Advance campaign day every 10 seconds of active travel (no daily army maintenance fee)
-        if (dayTimer >= 10 && moving) {
-          dayTimer = 0;
-          setGameState((prev) => {
-            if (!prev) return prev;
-            const nextSettlements = { ...prev.settlements };
-            for (const s of SETTLEMENTS) {
-              if (nextSettlements[s.id]?.owner === 'player') {
-                nextSettlements[s.id] = {
-                  ...nextSettlements[s.id],
-                  taxPending: nextSettlements[s.id].taxPending + getSettlementDailyIncome(prev, s.id),
-                };
-              }
-            }
-            return {
-              ...prev,
-              day: prev.day + 1,
-              worldArmies: respawnWorldArmies(prev),
-              settlements: nextSettlements,
-            };
-          });
-        }
+        // Kept in the campaign state so towns, battles, menus and saves don't reset it
+        if (moving) setGameState((prev) => (prev ? advanceTravelTime(prev, dt) : prev));
       }
 
       rafId = requestAnimationFrame(tick);
@@ -1135,11 +1116,11 @@ function IronAndDominionApp() {
                         if (!p) return p;
                         const restCost = applyTownDiscount(35, p, currentSettlement.id, p.debug.freePurchases);
                         if (!canAfford(p, restCost)) return p;
-                        const paid = spendGold(p, restCost);
+                        const paid = restUntilTomorrow(spendGold(p, restCost));
                         const stats = computeHeroStats(paid.hero);
                         return { ...paid, hero: { ...paid.hero, hp: stats.maxHp, energy: stats.maxEnergy, stamina: stats.maxStamina } };
                       });
-                      showToast('Rested and restored to full health.');
+                      showToast(`Day ${gameState.day + 1}: rested and restored to full health.`);
                     }}
                   />
                 </div>

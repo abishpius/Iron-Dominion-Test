@@ -1,5 +1,7 @@
 # Iron & Dominion
 
+**[Play the game in your browser](https://abishpius.github.io/Iron-Dominion-Test/)** · **[Support the game on Ko-fi](https://ko-fi.com/abishpius)**
+
 An open-world medieval action RPG and army conquest game inspired by classic Flash strategy RPGs, built with **React**, **TypeScript**, **Phaser 4**, **Vite**, **IndexedDB**, and synthesized local **Web Audio**.
 
 ## Running Locally
@@ -39,6 +41,10 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 | `Z` / `X` | Drink Health Potion / Spirit Elixir |
 | `C` | Use Antidote |
 | `Escape` | Pause battle |
+
+## Campaign Time
+
+A day passes after 10 seconds of travel on the world map. Each battle takes half a day, and resting at a tavern skips to the next morning. A new day brings taxes from your settlements and may bring back defeated armies. Resting several times in a row only earns taxes the first time.
 
 ## Architecture
 

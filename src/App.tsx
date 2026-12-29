@@ -395,6 +395,8 @@ function IronAndDominionApp() {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
       },
+      // Otherwise clicks on menus and dialogs also hit the map or battlefield behind them
+      input: { windowEvents: false },
       scene: [],
     };
 

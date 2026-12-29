@@ -16,6 +16,7 @@ import {
 import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, spendGold } from '../game/systems/EconomySystem';
 import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
+import { advanceTravelTime, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
@@ -444,6 +445,20 @@ test('Campaign rule descriptions match the real numbers', () => {
   assert.match(describeWorldActivity('classic'), /slowly.*about 8 days/);
   assert.match(describeWorldActivity('living'), /quickly.*about 5 days/);
   assert.match(describeWorldActivity('warlord'), /very quickly.*about 3 days/);
+});
+
+test('Travel time adds up to days across stops and saves', () => {
+  let state = newState();
+  const town = SETTLEMENTS[0].id;
+  state = transferSettlementOwnership(state, town, 'player', false);
+  const tax = state.settlements[town].taxPending;
+  state = advanceTravelTime(state, TRAVEL_SECONDS_PER_DAY * 0.6);
+  assert.equal(state.day, 1);
+  state = migrateSave(JSON.parse(JSON.stringify(state)))!;
+  state = advanceTravelTime(state, TRAVEL_SECONDS_PER_DAY * 0.6);
+  assert.equal(state.day, 2);
+  assert.ok(Math.abs(state.dayProgressSec! - TRAVEL_SECONDS_PER_DAY * 0.2) < 1e-9);
+  assert.ok(state.settlements[town].taxPending > tax);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

@@ -42,6 +42,10 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 | `C` | Use Antidote |
 | `Escape` | Pause battle |
 
+## Campaign Time
+
+A day passes after 10 seconds of travel on the world map. Each battle takes half a day, and resting at a tavern skips to the next morning. A new day brings taxes from your settlements and may bring back defeated armies. Resting several times in a row only earns taxes the first time.
+
 ## Architecture
 
 - **`src/data/`**: Data-driven definitions for 6 playable civilizations, 12 hero archetypes, 62 military units & 6 legendary champions, 110+ weapons/armor/mounts/accessories, 10 runes, 6 interconnected skill trees (37 skills), 44 conquerable settlements, and 18 handcrafted multi-stage faction quest chains + repeatable quest generator.

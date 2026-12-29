@@ -71,7 +71,7 @@ import {
 } from './game/systems/ConquestSystem';
 import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from './game/systems/SettlementUpgrades';
-import { advanceTravelTime } from './game/systems/CalendarSystem';
+import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
 import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
 import { autoSave, listSaves, loadGame, saveGame } from './persistence/saveDb';
 import { loadPreferences, savePreferences } from './persistence/preferences';
@@ -252,6 +252,9 @@ function IronAndDominionApp() {
       });
       return;
     }
+
+    // Once per battle, so a multi-stage siege counts as one
+    next = advanceBattleTime(next);
 
     let xpEarned = 0;
     let goldEarned = 0;
@@ -1113,11 +1116,11 @@ function IronAndDominionApp() {
                         if (!p) return p;
                         const restCost = applyTownDiscount(35, p, currentSettlement.id, p.debug.freePurchases);
                         if (!canAfford(p, restCost)) return p;
-                        const paid = spendGold(p, restCost);
+                        const paid = restUntilTomorrow(spendGold(p, restCost));
                         const stats = computeHeroStats(paid.hero);
                         return { ...paid, hero: { ...paid.hero, hp: stats.maxHp, energy: stats.maxEnergy, stamina: stats.maxStamina } };
                       });
-                      showToast('Rested and restored to full health.');
+                      showToast(`Day ${gameState.day + 1}: rested and restored to full health.`);
                     }}
                   />
                 </div>

@@ -16,7 +16,7 @@ import {
 import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, spendGold } from '../game/systems/EconomySystem';
 import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
-import { advanceTravelTime, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
+import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
@@ -459,6 +459,28 @@ test('Travel time adds up to days across stops and saves', () => {
   assert.equal(state.day, 2);
   assert.ok(Math.abs(state.dayProgressSec! - TRAVEL_SECONDS_PER_DAY * 0.2) < 1e-9);
   assert.ok(state.settlements[town].taxPending > tax);
+});
+
+test('Battles take half a day and repeated rests earn no extra taxes', () => {
+  const town = SETTLEMENTS[0].id;
+  let state = transferSettlementOwnership(newState(), town, 'player', false);
+  const income = getSettlementDailyIncome(state, town);
+  const tax = () => state.settlements[town].taxPending;
+  const start = tax();
+
+  state = advanceBattleTime(state);
+  assert.equal(state.day, 1);
+  state = advanceBattleTime(state);
+  assert.deepEqual([state.day, tax()], [2, start + income]);
+
+  state = restUntilTomorrow(advanceTravelTime(state, 3));
+  assert.deepEqual([state.day, state.dayProgressSec, tax()], [3, 0, start + income * 2]);
+  state = restUntilTomorrow(state);
+  assert.deepEqual([state.day, tax()], [4, start + income * 2]);
+  state = restUntilTomorrow(advanceBattleTime(state));
+  assert.deepEqual([state.day, tax()], [5, start + income * 3]);
+  state = restUntilTomorrow(advanceTravelTime(state, TRAVEL_SECONDS_PER_DAY));
+  assert.deepEqual([state.day, tax()], [7, start + income * 5]);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

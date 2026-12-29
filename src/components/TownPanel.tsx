@@ -558,15 +558,19 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
           <div className="space-y-3">
             <div className="parchment-inset p-4 flex items-center justify-between gap-4">
               <div>
-                <h4 className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>Rest &amp; Recover</h4>
-                <p className="text-xs text-[#4a3824]">Warm hearth, bandaged wounds, and full stamina before marching out.</p>
+                <h4 className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>Rest Until Tomorrow</h4>
+                <p className="text-xs text-[#4a3824]">Restores your health, energy and stamina, and starts day {state.day + 1}.{' '}
+                  {state.restedLast
+                    ? 'You just rested, so another night earns no taxes until you travel or fight.'
+                    : 'Your settlements earn a day of taxes.'}
+                </p>
               </div>
               <button
                 onClick={props.onHealHeroInn}
                 disabled={!canAfford(state, restCost)}
                 className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer shrink-0"
               >
-                Rest ({restCost}g)
+                Rest until tomorrow ({restCost}g)
               </button>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

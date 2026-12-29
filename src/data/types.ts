@@ -640,7 +640,8 @@ export interface GameState {
   difficulty: DifficultyMode;
   worldMode: WorldActivityMode;
   day: number;
-  dayProgressSec?: number; // travel time counted towards the next day
+  dayProgressSec?: number; // time counted towards the next day
+  restedLast?: boolean; // the last day passed by resting, so another rest pays no taxes
   hour: number;
   gold: number;
   iron: number;

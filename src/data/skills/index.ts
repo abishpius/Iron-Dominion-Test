@@ -49,8 +49,8 @@ export const SKILLS: Record<string, SkillDef> = {
   grd_last_stand: {
     id: 'grd_last_stand', name: 'Last Stand', tree: 'guardian', kind: 'passive', maxRank: 5,
     reqLevel: 10, reqSkill: 'grd_shield_wall', reqAttr: { constitution: 16 }, energyCost: 0, cooldown: 0,
-    description: 'Passive: Below 35% health, gain massive damage resistance and regeneration.',
-    effectPerRank: '+6% extra mitigation & +2 HP/s per rank',
+    description: 'Passive: Below 35% health, take less damage and regenerate health.',
+    effectPerRank: '-6% damage taken & +2 HP/s per rank',
     color: '#2e578a', row: 2, col: 1,
   },
 
@@ -211,7 +211,7 @@ export const SKILLS: Record<string, SkillDef> = {
   cav_mounted_archery: {
     id: 'cav_mounted_archery', name: 'Mounted Archery', tree: 'cavalry', kind: 'passive', maxRank: 5,
     reqLevel: 3, reqSkill: 'cav_mounted_combat', energyCost: 0, cooldown: 0,
-    description: 'Passive: Eliminates penalties when firing bows or crossbows on horseback.',
+    description: 'Passive: Boosts bow, crossbow, and thrown weapon damage on horseback.',
     effectPerRank: '+8% mounted ranged dmg per rank',
     color: '#8f6019', row: 1, col: 0,
   },

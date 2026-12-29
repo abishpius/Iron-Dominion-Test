@@ -19,7 +19,7 @@ import { BattleUnit } from '../entities/BattleUnit';
 import { ProjectilePool } from '../entities/Projectile';
 import { SpatialGrid } from '../entities/SpatialGrid';
 import { calculateDamage } from '../systems/CombatSystem';
-import { computeHeroStats, DerivedHeroStats } from '../systems/CharacterSystem';
+import { computeHeroStats, DerivedHeroStats, LAST_STAND_THRESHOLD } from '../systems/CharacterSystem';
 import { addUnitsToArmy, getRankMultipliers, getZoneSpawnAnchor } from '../systems/ArmySystem';
 import { decideAlliedBehavior } from '../systems/AlliedAI';
 import { decideEnemyBehavior } from '../systems/EnemyAI';
@@ -129,6 +129,8 @@ export class BattleScene extends Phaser.Scene {
   private rallyTimer = 0;
   private chargeTimer = 0;
   private chargeHitIds = new Set<string>();
+  private trampleReadyAt = new Map<string, number>(); // enemy id -> battle time
+  private lastStandActive = false;
 
   private enemiesDefeated = 0;
   private heroKills = 0;
@@ -168,6 +170,8 @@ export class BattleScene extends Phaser.Scene {
     this.shieldWallTimer = 0;
     this.rallyTimer = 0;
     this.chargeTimer = 0;
+    this.trampleReadyAt.clear();
+    this.lastStandActive = false;
     this.enemiesDefeated = 0;
     this.heroKills = 0;
     this.alliesLost = 0;
@@ -592,6 +596,45 @@ export class BattleScene extends Phaser.Scene {
       damageBuffTimer: this.damageBuffTimer,
       armorBuffTimer: this.armorBuffTimer,
     });
+  }
+
+  private isLastStandActive(): boolean {
+    return this.heroStats.lastStandResist > 0 && this.hero.hp < this.hero.maxHp * LAST_STAND_THRESHOLD;
+  }
+
+  private tickLastStand(dt: number): void {
+    const active = this.isLastStandActive();
+    if (active && !this.lastStandActive) {
+      this.spawnRingEffect(this.hero.x, this.hero.y, 58, 0x3b6ca8);
+      this.spawnFloatingText(this.hero.x, this.hero.y - 74, 'Last Stand!', '#9cc4ff', 14);
+    }
+    this.lastStandActive = active;
+    if (active) this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + this.heroStats.lastStandRegen * dt);
+  }
+
+  /** Riding into enemies crushes them, at most once every 0.8s each. */
+  private trampleNearbyEnemies(): void {
+    const damage = this.heroStats.trampleDamage;
+    if (damage <= 0) return;
+    for (const e of this.grid.queryRadius(this.hero.x, this.hero.y, 34, 'enemy')) {
+      if ((this.trampleReadyAt.get(e.id) ?? 0) > this.simTime) continue;
+      this.trampleReadyAt.set(e.id, this.simTime + 0.8);
+      const { finalDamage } = calculateDamage({
+        weaponDamage: damage,
+        attributeBonus: 0,
+        proficiencyBonus: 0,
+        armorPen: 0,
+        defenderArmor: e.armor,
+        critChance: 0,
+        damageMultiplier: this.launchData.gameState.debug.damageMultiplier,
+      });
+      e.hp -= finalDamage;
+      e.hitFlashTimer = 0.12;
+      if (this.launchData.prefs.damageNumbers) {
+        this.spawnFloatingText(e.x, e.y - 52, `${finalDamage}`, '#e8c07a', 12);
+      }
+      if (e.hp <= 0) this.killUnit(e, true);
+    }
   }
 
   private tickDraughts(dt: number): void {
@@ -1033,7 +1076,12 @@ export class BattleScene extends Phaser.Scene {
       defenderHasShield: defender.hasShield,
       defenderIsMounted: defender.isMounted,
       attackerIsAntiCav: attacker.role === 'spearman' || attacker.role === 'pikeman',
-      damageMultiplier: dmgBoost * (defender.isHero && this.ironSkinTimer > 0 ? 0.58 : 1),
+      damageMultiplier:
+        dmgBoost *
+        (defender.isHero && this.ironSkinTimer > 0 ? 0.58 : 1) *
+        (defender.isHero && this.isLastStandActive() ? 1 - this.heroStats.lastStandResist : 1),
+      isBackstab: attacker.isHero && defender.facingRight === defender.x > attacker.x,
+      backstabBonus: attacker.isHero ? this.heroStats.backstabBonus : 0,
       forceCrit,
     });
 
@@ -1281,6 +1329,7 @@ export class BattleScene extends Phaser.Scene {
       h.hp -= h.poisonDps * dt;
       if (h.hp <= 0) { this.killUnit(h, false); return; }
     }
+    this.tickLastStand(dt);
 
     let mx = 0;
     let my = 0;
@@ -1316,6 +1365,8 @@ export class BattleScene extends Phaser.Scene {
     const maxX = this.launchData.config.battleType === 'siege' ? FIELD_W - 155 : FIELD_W - 50;
     h.x = Phaser.Math.Clamp(h.x, 45, maxX);
     h.y = Phaser.Math.Clamp(h.y, MIN_Y, MAX_Y);
+    const isMoving = mx !== 0 || my !== 0 || this.dodgeTimer > 0 || this.chargeTimer > 0;
+    if (isMoving) this.trampleNearbyEnemies();
 
     if (this.keys[kb.attack]?.isDown || this.keys['Space']?.isDown || this.pointerDown) {
       const ptr = this.input.activePointer;
@@ -1329,7 +1380,7 @@ export class BattleScene extends Phaser.Scene {
     animateUnitRig(
       h.rig,
       this.simTime,
-      mx !== 0 || my !== 0 || this.dodgeTimer > 0 || this.chargeTimer > 0,
+      isMoving,
       h.isMounted,
       h.attackAnimTimer > 0 ? 1 - h.attackAnimTimer / 0.24 : 0,
       this.blocking

@@ -20,6 +20,7 @@ import { respawnWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
 import { DifficultyMode, SAVE_VERSION } from '../data/types';
+import { computeHeroStats } from '../game/systems/CharacterSystem';
 import { exportSaveJson, parseImportedSaveJson } from '../persistence/saveDb';
 import { createItemInstance } from '../data/items';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
@@ -295,6 +296,34 @@ test('Saves: old ones are upgraded, bad or newer ones are rejected', () => {
   assert.equal(migrateSave(undefined), null);
   assert.equal(migrateSave({ hero: {}, settlements: {}, army: [] }), null);
   assert.equal(parseImportedSaveJson('not json'), null);
+});
+
+test('Backstab, Trample, Mounted Archery and Last Stand scale with rank', () => {
+  const { hero } = newState();
+  const riding = {
+    ...hero, isMounted: true,
+    equipment: { ...hero.equipment, primaryWeapon: createItemInstance('wpn_shortbow'), mount: createItemInstance('mnt_sumpter') },
+  };
+  const withSkill = (h: typeof hero, id: string, rank: number) => computeHeroStats({ ...h, skills: { ...h.skills, [id]: rank } });
+
+  const base = computeHeroStats(riding);
+  assert.equal(base.activeIsRanged, true);
+  assert.ok(Math.abs(withSkill(riding, 'cav_mounted_archery', 5).activeDamage / base.activeDamage - 1.4) < 0.03);
+  assert.equal(withSkill({ ...riding, isMounted: false }, 'cav_mounted_archery', 5).activeDamage,
+    computeHeroStats({ ...riding, isMounted: false }).activeDamage);
+  assert.equal(withSkill(riding, 'cav_trample', 3).trampleDamage, 36);
+  assert.equal(withSkill({ ...riding, isMounted: false }, 'cav_trample', 3).trampleDamage, 0);
+  assert.ok(Math.abs(withSkill(hero, 'grd_last_stand', 5).lastStandResist - 0.3) < 1e-9);
+  assert.equal(withSkill(hero, 'grd_last_stand', 5).lastStandRegen, 10);
+
+  const hit = (isBackstab: boolean, forceCrit: boolean, backstabBonus: number) => calculateDamage({
+    weaponDamage: 100, attributeBonus: 0, proficiencyBonus: 0, armorPen: 0, defenderArmor: 0,
+    critChance: 0, critMultiplier: 2, forceCrit, isBackstab, backstabBonus,
+  }).finalDamage;
+  assert.equal(hit(true, false, 0), 100);
+  assert.equal(hit(false, false, 0.9), 100);
+  assert.equal(hit(true, false, 0.9), 190);
+  assert.equal(hit(false, true, 0.9), 380);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

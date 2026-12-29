@@ -71,7 +71,9 @@
   transform: translateY(1px);
 }
 
-.btn-medieval:disabled {
+.btn-medieval:disabled,
+.btn-crimson:disabled,
+.btn-gold:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }

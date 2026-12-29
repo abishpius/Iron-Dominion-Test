@@ -1,4 +1,5 @@
 import React from 'react';
+import { WorldMapButton } from './WorldMapButton';
 import { DifficultyMode, GamePreferences, GameState, WorldActivityMode } from '../data/types';
 import { describeDifficulty, DIFFICULTY_LABELS } from '../game/systems/DifficultySystem';
 import { describeWorldActivity, WORLD_ACTIVITY_LABELS } from '../game/systems/WorldEventSystem';
@@ -26,9 +27,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     <div className="w-full h-full overflow-y-auto p-5 bg-[#201812]">
       <div className="parchment-panel max-w-4xl mx-auto p-6 space-y-6">
         <div className="border-b border-[#8c704a] pb-3 flex items-center justify-between">
-          <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-            Settings &amp; Controls
-          </h2>
+          <div className="flex items-center gap-4">
+            <WorldMapButton />
+            <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+              Settings &amp; Controls
+            </h2>
+          </div>
           <button onClick={onReturnToTitle} className="btn-medieval px-4 py-1.5 text-xs cursor-pointer">
             Title Screen
           </button>
@@ -47,7 +51,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 type="range"
                 min={0}
                 max={1}
-                step={0.05}
+                step={0.01}
                 value={prefs.musicVolume}
                 onChange={(e) => onUpdatePrefs({ ...prefs, musicVolume: Number(e.target.value) })}
                 className="w-full"

@@ -58,7 +58,8 @@ A day passes after 10 seconds of travel on the world map. Each battle takes half
 - **`src/data/`**: Data-driven definitions for 6 playable civilizations, 12 hero archetypes, 62 military units & 6 legendary champions, 110+ weapons/armor/mounts/accessories, 10 runes, 6 interconnected skill trees (37 skills), 44 conquerable settlements, and 18 handcrafted multi-stage faction quest chains + repeatable quest generator.
 - **`src/game/systems/`**: Pure simulation modules (`CombatSystem`, `CharacterSystem`, `ProgressionSystem`, `EquipmentSystem`, `ArmySystem`, `EconomySystem`, `LootSystem`, `QuestSystem`, `ConquestSystem`, `FactionSystem`, `WorldEventSystem`, `AlliedAI`, `EnemyAI`).
 - **`src/game/scenes/`**: Phaser 4 scenes (`WorldMapScene`, `TownScene`, `BattleScene`, `SiegeScene`, `ArenaScene`) using layered animated sprites (`SpriteRenderer.ts`), spatial hash target queries (`SpatialGrid.ts`), and object-pooled projectiles (`Projectile.ts`).
-- **`src/game/audio/SoundEngine.ts`**: Offline synthesized Web Audio FX and background ambience (no external audio required).
+- **`src/game/audio/SoundEngine.ts`**: Offline synthesized Web Audio FX (no external audio required).
+- **`src/game/audio/music/`**: Synthesized soundtrack with a theme for each kingdom, chosen by the hero's position on the map. Songs are written as notes and chords in `songs.ts`.
 - **`src/persistence/`**: IndexedDB multi-slot save/load manager with JSON export/import and `localStorage` preferences.
 - **`src/components/`**: Parchment, timber, and brass UI panels (`TitleScreen`, `CharacterCreation`, `GameHUD`, `TownPanel`, `BattleHUD`, `CharacterPanel`, `InventoryPanel`, `SkillsPanel`, `ArmyPanel`, `QuestsPanel`, `KingdomPanel`, `SettingsPanel`, `DebugSandboxPanel`, `SaveLoadModal`, `BattleResultsModal`, `EncounterModal`, `PreBattleModal`).
 

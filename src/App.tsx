@@ -66,6 +66,8 @@ import {
   isWorldConquered,
   transferSettlementOwnership,
 } from './game/systems/ConquestSystem';
+import { getKingdomAt } from './game/systems/KingdomRegions';
+import type { KingdomId } from './game/audio/music/songs';
 import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
 import { canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
@@ -78,6 +80,7 @@ import { TitleScreen } from './components/TitleScreen';
 import { CharacterCreation } from './components/CharacterCreation';
 import { GameHUD } from './components/GameHUD';
 import { CityGateModal } from './components/CityGateModal';
+import { WorldMapNavigation } from './components/WorldMapButton';
 import { TownPanel } from './components/TownPanel';
 import { BattleHUD } from './components/BattleHUD';
 import { CharacterPanel } from './components/CharacterPanel';
@@ -128,6 +131,8 @@ function IronAndDominionApp() {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
   }, []);
+
+  useEffect(() => SoundEngine.attachToPage(), []);
 
   // Init saves & audio volumes
   useEffect(() => {
@@ -404,7 +409,6 @@ function IronAndDominionApp() {
     phaserGameRef.current = game;
 
     if (activeTab === 'world') {
-      SoundEngine.startMusic('calm');
       game.scene.add('WorldMapScene', WorldMapScene, true, {
         getState: () => stateRef.current!,
         onSelectSettlement: (sid: string) => {
@@ -463,7 +467,6 @@ function IronAndDominionApp() {
     } else if (activeTab === 'town' && gameState.currentSettlementId) {
       const def = SETTLEMENT_MAP[gameState.currentSettlementId];
       if (def) {
-        SoundEngine.startMusic('calm');
         game.scene.add('TownScene', TownScene, true, {
           settlement: def,
           onSelectBuilding: (b: BuildingType) => setActiveBuilding(b),
@@ -795,16 +798,31 @@ function IronAndDominionApp() {
   };
 
   const currentSettlement = gameState?.currentSettlementId ? SETTLEMENT_MAP[gameState.currentSettlementId] : null;
+  // Each kingdom has its own music, which changes as the hero crosses its border
+  const kingdomRef = useRef<KingdomId | null>(null);
+  if (gameState) {
+    kingdomRef.current = currentSettlement
+      ? getKingdomAt(currentSettlement.x, currentSettlement.y)
+      : getKingdomAt(gameState.playerX, gameState.playerY, kingdomRef.current);
+  }
+  const musicKingdom = screen === 'GAME' && activeTab !== 'battle' ? kingdomRef.current : null;
+  useEffect(() => {
+    if (musicKingdom) SoundEngine.playKingdomMusic(musicKingdom);
+  }, [musicKingdom]);
+
   // Also stops a visitor already inside once the day they paid for is over
   const gateSettlement = gateSettlementId
     ? SETTLEMENT_MAP[gateSettlementId]
     : gameState && activeTab === 'town' && currentSettlement && !canEnterFreely(gameState, currentSettlement.id)
     ? currentSettlement
     : null;
-  const leaveGate = () => {
-    setGateSettlementId(null);
+  const openWorldMap = () => {
     setGameState((p) => (p ? { ...p, currentSettlementId: null } : p));
     setActiveTab('world');
+  };
+  const leaveGate = () => {
+    setGateSettlementId(null);
+    openWorldMap();
   };
   const preBattleSettlement = preBattleSettlementId ? SETTLEMENT_MAP[preBattleSettlementId] : null;
 
@@ -831,16 +849,12 @@ function IronAndDominionApp() {
               <GameHUD
                 state={gameState}
                 activeTab={activeTab}
-                onChangeTab={(tab) => {
-                  if (tab === 'world') {
-                    setGameState((prev) => (prev ? { ...prev, currentSettlementId: null } : prev));
-                  }
-                  setActiveTab(tab);
-                }}
+                onChangeTab={(tab) => (tab === 'world' ? openWorldMap() : setActiveTab(tab))}
                 onOpenSaveModal={() => setShowSaveModal(true)}
               />
             )}
 
+            <WorldMapNavigation value={openWorldMap}>
             <main className="relative flex-1 overflow-hidden">
               {/* Shared Phaser Canvas Host */}
               {(activeTab === 'world' || activeTab === 'town' || activeTab === 'battle') && (
@@ -1500,6 +1514,7 @@ function IronAndDominionApp() {
                 />
               )}
             </main>
+            </WorldMapNavigation>
 
             {/* Toast Notification */}
             {toast && (

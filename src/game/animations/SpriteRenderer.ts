@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { WeaponType } from '../../data/types';
+import { drawHeroBody, HERO_MODELS, HeroModelOptions } from './HeroModels';
 
 export interface SpriteAppearance {
   primaryColor: string;
@@ -14,6 +15,8 @@ export interface SpriteAppearance {
   isChampion?: boolean;
   side: 'ally' | 'enemy';
   scale?: number;
+  /** The player's hero has a model of their own instead of the soldier body. */
+  heroModel?: Pick<HeroModelOptions, 'archetypeId' | 'gender' | 'ownHeadwear'> & { hairColor: string };
 }
 
 export interface LayeredUnitRig {
@@ -22,9 +25,9 @@ export interface LayeredUnitRig {
   weaponPivot: Phaser.GameObjects.Container;
   shieldGfx?: Phaser.GameObjects.Graphics;
   horseGroup?: Phaser.GameObjects.Container;
-  legLeft: Phaser.GameObjects.Rectangle;
-  legRight: Phaser.GameObjects.Rectangle;
-  cloak: Phaser.GameObjects.Polygon;
+  legLeft: Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Visible;
+  legRight: Phaser.GameObjects.Components.Transform & Phaser.GameObjects.Components.Visible;
+  cloak: Phaser.GameObjects.Components.Transform;
   hpBg: Phaser.GameObjects.Rectangle;
   hpFill: Phaser.GameObjects.Rectangle;
   heroRing?: Phaser.GameObjects.Ellipse;
@@ -43,7 +46,7 @@ export function createLayeredUnitRig(
   y: number,
   app: SpriteAppearance
 ): LayeredUnitRig {
-  const baseScale = app.scale ?? (app.isChampion ? 1.42 : app.isHero ? 1.2 : 1.0);
+  const baseScale = app.scale ?? (app.isChampion ? 1.42 : app.isHero ? 1.4 : 1.0);
   const container = scene.add.container(x, y);
   container.setDepth(Math.round(y));
 
@@ -116,6 +119,114 @@ export function createLayeredUnitRig(
     container.addAt(horseGroup, heroRing ? 2 : 1);
   }
 
+  const heroModel = app.heroModel && HERO_MODELS[app.heroModel.archetypeId] ? app.heroModel : undefined;
+  let parts: Pick<LayeredUnitRig, 'cloak' | 'legLeft' | 'legRight'>;
+  let ridingLeg = { leg: 0x3b3129, boot: 0x2e2620 };
+  if (heroModel) {
+    const hero = drawHeroBody(scene, bodyGroup, { ...heroModel, skin, hair: hex(heroModel.hairColor, 0x3a2a1d), armor: primary });
+    if (!heroModel.ownHeadwear) drawHelmet(hero.helmet, app.helmetStyle, primary, secondary, accent);
+    parts = hero;
+    ridingLeg = { leg: hero.legColor, boot: hero.bootColor };
+  } else {
+    parts = drawSoldierBody(scene, bodyGroup, app, { primary, secondary, accent, skin });
+  }
+  const { cloak, legLeft, legRight } = parts;
+
+  // Weapon pivot (right hand)
+  const weaponPivot = scene.add.container(7, -15);
+  const wGfx = scene.add.graphics();
+  wGfx.lineStyle(1.1, 0x17110c, 0.95);
+  drawWeaponShape(wGfx, app.weaponType, accent);
+  weaponPivot.add(wGfx);
+  if (heroModel) weaponPivot.add(scene.add.circle(0.5, 1, 2.6, skin).setStrokeStyle(1.1, 0x1c140e));
+  bodyGroup.add(weaponPivot);
+
+  // Shield (optional left hand)
+  let shieldGfx: Phaser.GameObjects.Graphics | undefined;
+  if (app.shieldStyle !== 'none') {
+    shieldGfx = scene.add.graphics();
+    shieldGfx.setPosition(-7, -14);
+    shieldGfx.lineStyle(1.2, 0x1a140e, 0.95);
+    shieldGfx.fillStyle(primary, 1);
+    if (app.shieldStyle === 'round') {
+      shieldGfx.fillCircle(0, 0, 8.5);
+      shieldGfx.strokeCircle(0, 0, 8.5);
+      shieldGfx.fillStyle(accent, 1);
+      shieldGfx.fillCircle(0, 0, 3);
+    } else if (app.shieldStyle === 'buckler') {
+      shieldGfx.fillCircle(0, 0, 5.5);
+      shieldGfx.strokeCircle(0, 0, 5.5);
+      shieldGfx.fillStyle(secondary, 1);
+      shieldGfx.fillCircle(0, 0, 2);
+    } else if (app.shieldStyle === 'tower') {
+      shieldGfx.fillRoundedRect(-7, -13, 14, 24, 2);
+      shieldGfx.strokeRoundedRect(-7, -13, 14, 24, 2);
+      shieldGfx.fillStyle(accent, 1);
+      shieldGfx.fillRect(-1.5, -10, 3, 18);
+      shieldGfx.fillRect(-5, -3, 10, 3);
+    } else {
+      // kite
+      shieldGfx.beginPath();
+      shieldGfx.moveTo(-7, -9);
+      shieldGfx.lineTo(7, -9);
+      shieldGfx.lineTo(6, 2);
+      shieldGfx.lineTo(0, 12);
+      shieldGfx.lineTo(-6, 2);
+      shieldGfx.closePath();
+      shieldGfx.fillPath();
+      shieldGfx.strokePath();
+      shieldGfx.fillStyle(accent, 1);
+      shieldGfx.fillCircle(0, -1, 2.5);
+    }
+    bodyGroup.add(shieldGfx);
+  }
+
+  // Riders sit in the saddle with one leg over the horse's flank
+  if (app.isMounted) {
+    legLeft.visible = false;
+    legRight.visible = false;
+    const leg = scene.add.graphics().lineStyle(1.1, 0x14100d, 1);
+    leg.fillStyle(ridingLeg.leg, 1).fillRoundedRect(-1, -7, 5.5, 12, 2).strokeRoundedRect(-1, -7, 5.5, 12, 2);
+    leg.fillStyle(ridingLeg.boot, 1).fillRoundedRect(-1, 3, 8, 4.5, 1.5).strokeRoundedRect(-1, 3, 8, 4.5, 1.5);
+    bodyGroup.addAt(leg, bodyGroup.getIndex(weaponPivot));
+    for (const part of bodyGroup.list as Phaser.GameObjects.Container[]) part.y += 5;
+  }
+
+  // Health bar above unit
+  const barW = app.isChampion ? 48 : app.isHero ? 38 : 26;
+  const barY = (app.isMounted ? -61 : -50) - (heroModel ? 5 : 0);
+  const hpBg = scene.add.rectangle(0, barY, barW + 2, 5, 0x16100b, 0.85);
+  const hpColor = app.isHero ? 0xf5c84c : app.side === 'ally' ? 0x3db558 : 0xd1382e;
+  const hpFill = scene.add.rectangle(-barW / 2, barY, barW, 3, hpColor, 1).setOrigin(0, 0.5);
+  container.add(hpBg);
+  container.add(hpFill);
+
+  container.setScale(baseScale);
+
+  return {
+    container,
+    bodyGroup,
+    weaponPivot,
+    shieldGfx,
+    horseGroup,
+    legLeft,
+    legRight,
+    cloak,
+    hpBg,
+    hpFill,
+    heroRing,
+    baseScale,
+  };
+}
+
+function drawSoldierBody(
+  scene: Phaser.Scene,
+  bodyGroup: Phaser.GameObjects.Container,
+  app: SpriteAppearance,
+  colors: { primary: number; secondary: number; accent: number; skin: number }
+): Pick<LayeredUnitRig, 'cloak' | 'legLeft' | 'legRight'> {
+  const { primary, secondary, accent, skin } = colors;
+
   // Flowing cloak behind torso
   const cloak = scene.add.polygon(
     -7,
@@ -166,8 +277,28 @@ export function createLayeredUnitRig(
 
   // Helmet layer
   const helmGfx = scene.add.graphics();
+  drawHelmet(helmGfx, app.helmetStyle, primary, secondary, accent);
+  // Golden crown crest for Hero / Champion
+  if (app.isHero || app.isChampion) {
+    helmGfx.fillStyle(app.isHero ? 0xffd25a : 0xff5e4d, 1);
+    helmGfx.fillTriangle(-5, -41, -3, -46, -1, -41);
+    helmGfx.fillTriangle(-2, -41, 0, -48, 2, -41);
+    helmGfx.fillTriangle(1, -41, 3, -46, 5, -41);
+  }
+  bodyGroup.add(helmGfx);
+
+  return { cloak, legLeft, legRight };
+}
+
+function drawHelmet(
+  helmGfx: Phaser.GameObjects.Graphics,
+  style: SpriteAppearance['helmetStyle'],
+  primary: number,
+  secondary: number,
+  accent: number
+): void {
   helmGfx.lineStyle(1.2, 0x1a140e, 0.95);
-  switch (app.helmetStyle) {
+  switch (style) {
     case 'cap':
       helmGfx.fillStyle(0x694e36, 1);
       helmGfx.fillEllipse(0, -35, 13, 6);
@@ -234,88 +365,6 @@ export function createLayeredUnitRig(
       helmGfx.fillEllipse(0, -36, 11, 5);
       break;
   }
-  // Golden crown crest for Hero / Champion
-  if (app.isHero || app.isChampion) {
-    helmGfx.fillStyle(app.isHero ? 0xffd25a : 0xff5e4d, 1);
-    helmGfx.fillTriangle(-5, -41, -3, -46, -1, -41);
-    helmGfx.fillTriangle(-2, -41, 0, -48, 2, -41);
-    helmGfx.fillTriangle(1, -41, 3, -46, 5, -41);
-  }
-  bodyGroup.add(helmGfx);
-
-  // Weapon pivot (right hand)
-  const weaponPivot = scene.add.container(7, -15);
-  const wGfx = scene.add.graphics();
-  wGfx.lineStyle(1.1, 0x17110c, 0.95);
-  drawWeaponShape(wGfx, app.weaponType, accent);
-  weaponPivot.add(wGfx);
-  bodyGroup.add(weaponPivot);
-
-  // Shield (optional left hand)
-  let shieldGfx: Phaser.GameObjects.Graphics | undefined;
-  if (app.shieldStyle !== 'none') {
-    shieldGfx = scene.add.graphics();
-    shieldGfx.setPosition(-7, -14);
-    shieldGfx.lineStyle(1.2, 0x1a140e, 0.95);
-    shieldGfx.fillStyle(primary, 1);
-    if (app.shieldStyle === 'round') {
-      shieldGfx.fillCircle(0, 0, 8.5);
-      shieldGfx.strokeCircle(0, 0, 8.5);
-      shieldGfx.fillStyle(accent, 1);
-      shieldGfx.fillCircle(0, 0, 3);
-    } else if (app.shieldStyle === 'buckler') {
-      shieldGfx.fillCircle(0, 0, 5.5);
-      shieldGfx.strokeCircle(0, 0, 5.5);
-      shieldGfx.fillStyle(secondary, 1);
-      shieldGfx.fillCircle(0, 0, 2);
-    } else if (app.shieldStyle === 'tower') {
-      shieldGfx.fillRoundedRect(-7, -13, 14, 24, 2);
-      shieldGfx.strokeRoundedRect(-7, -13, 14, 24, 2);
-      shieldGfx.fillStyle(accent, 1);
-      shieldGfx.fillRect(-1.5, -10, 3, 18);
-      shieldGfx.fillRect(-5, -3, 10, 3);
-    } else {
-      // kite
-      shieldGfx.beginPath();
-      shieldGfx.moveTo(-7, -9);
-      shieldGfx.lineTo(7, -9);
-      shieldGfx.lineTo(6, 2);
-      shieldGfx.lineTo(0, 12);
-      shieldGfx.lineTo(-6, 2);
-      shieldGfx.closePath();
-      shieldGfx.fillPath();
-      shieldGfx.strokePath();
-      shieldGfx.fillStyle(accent, 1);
-      shieldGfx.fillCircle(0, -1, 2.5);
-    }
-    bodyGroup.add(shieldGfx);
-  }
-
-  // Health bar above unit
-  const barW = app.isChampion ? 48 : app.isHero ? 38 : 26;
-  const barY = app.isMounted ? -66 : -50;
-  const hpBg = scene.add.rectangle(0, barY, barW + 2, 5, 0x16100b, 0.85);
-  const hpColor = app.isHero ? 0xf5c84c : app.side === 'ally' ? 0x3db558 : 0xd1382e;
-  const hpFill = scene.add.rectangle(-barW / 2, barY, barW, 3, hpColor, 1).setOrigin(0, 0.5);
-  container.add(hpBg);
-  container.add(hpFill);
-
-  container.setScale(baseScale);
-
-  return {
-    container,
-    bodyGroup,
-    weaponPivot,
-    shieldGfx,
-    horseGroup,
-    legLeft,
-    legRight,
-    cloak,
-    hpBg,
-    hpFill,
-    heroRing,
-    baseScale,
-  };
 }
 
 function drawWeaponShape(g: Phaser.GameObjects.Graphics, type: WeaponType, accent: number): void {

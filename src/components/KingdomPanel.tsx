@@ -1,5 +1,6 @@
 import React from 'react';
 import { Crown, Coins } from 'lucide-react';
+import { WorldMapButton } from './WorldMapButton';
 import { GameState } from '../data/types';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
 import { SETTLEMENTS } from '../data/settlements';
@@ -30,14 +31,17 @@ export const KingdomPanel: React.FC<KingdomPanelProps> = ({
     <div className="w-full h-full overflow-y-auto p-5 bg-[#201812]">
       <div className="parchment-panel max-w-6xl mx-auto p-6 space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#8c704a] pb-4">
-          <div>
-            <h2 className="text-2xl font-bold flex items-center gap-2" style={{ fontFamily: 'var(--font-display)' }}>
-              <Crown className="w-6 h-6 text-[#c99636]" />
-              Kingdom &amp; Diplomacy
-            </h2>
-            <p className="text-xs text-[#59442b]">
-              Continent Control: {owned.length} / {SETTLEMENTS.length} settlements · Fame: {state.fame} · Champions Defeated: {state.hero.championsDefeated.length}/6
-            </p>
+          <div className="flex items-center gap-4">
+            <WorldMapButton />
+            <div>
+              <h2 className="text-2xl font-bold flex items-center gap-2" style={{ fontFamily: 'var(--font-display)' }}>
+                <Crown className="w-6 h-6 text-[#c99636]" />
+                Kingdom &amp; Diplomacy
+              </h2>
+              <p className="text-xs text-[#59442b]">
+                Continent Control: {owned.length} / {SETTLEMENTS.length} settlements · Fame: {state.fame} · Champions Defeated: {state.hero.championsDefeated.length}/6
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="parchment-inset px-3 py-2 text-xs font-mono tabular-nums flex items-center gap-1.5 text-[#7a5422]">

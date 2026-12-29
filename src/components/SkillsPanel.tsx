@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Coins, RefreshCw } from 'lucide-react';
+import { WorldMapButton } from './WorldMapButton';
 import { HERO_ARCHETYPES } from '../data/characters';
 import { GameState, SkillTreeId } from '../data/types';
 import { SKILL_TREES, SKILLS, SKILL_LIST } from '../data/skills';
@@ -31,13 +32,16 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
     <div className="w-full h-full overflow-y-auto p-5 bg-[#201812]">
       <div className="parchment-panel max-w-6xl mx-auto p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#8c704a] pb-4">
-          <div>
-            <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-              Skill Trees &amp; Combat Hotbar
-            </h2>
-            <p className="text-xs text-[#59442b]">
-              Six interconnected disciplines · Mix freely for hybrid builds
-            </p>
+          <div className="flex items-center gap-4">
+            <WorldMapButton />
+            <div>
+              <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+                Skill Trees &amp; Combat Hotbar
+              </h2>
+              <p className="text-xs text-[#59442b]">
+                Six interconnected disciplines · Mix freely for hybrid builds
+              </p>
+            </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div className="parchment-inset px-3 py-1.5 text-xs font-mono tabular-nums flex items-center gap-1.5 text-[#7a5422]">

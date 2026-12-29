@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { calculateDamage } from '../game/systems/CombatSystem';
 import { createNewGamePlusState, createNewGameState } from '../stores/gameStore';
 import { allocateAttribute, checkSkillRequirements, grantHeroXp, upgradeSkill } from '../game/systems/ProgressionSystem';
@@ -18,7 +19,11 @@ import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '.
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
-import { describeWorldActivity, respawnWorldArmies } from '../game/systems/WorldEventSystem';
+import { ARMY_FRAME, CROWN_FRAME, drawArmyIcon, drawCrownIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
+import { getKingdomAt } from '../game/systems/KingdomRegions';
+import { buildScore, chordToMidi, parseMelody } from '../game/audio/music/score';
+import { SONGS } from '../game/audio/music/songs';
+import { describeWorldActivity, respawnWorldArmies, spawnInitialWorldArmies } from '../game/systems/WorldEventSystem';
 import { getRankForXp } from '../game/systems/ArmySystem';
 import { migrateSave } from '../persistence/migrateSave';
 import { DifficultyMode, SAVE_VERSION } from '../data/types';
@@ -552,6 +557,78 @@ test('Every hero opens the Skills page on a tree they start with', () => {
   for (const a of HERO_ARCHETYPES) {
     assert.ok(a.startingSkills.some((id) => SKILLS[id].tree === a.mainSkillTree), a.id);
   }
+});
+
+test('Every kingdom has a well-formed song of its own', () => {
+  for (const f of PLAYABLE_FACTIONS) assert.ok(f in SONGS, f);
+  for (const [id, song] of Object.entries(SONGS)) {
+    for (const [name, theme] of Object.entries(song.themes)) {
+      const bars = parseMelody(theme.melody);
+      const chords = theme.chords.split(' ');
+      assert.equal(bars.length, chords.length, `${id} ${name}`);
+      bars.forEach((bar, i) => {
+        assert.equal(bar.reduce((sum, n) => sum + n.beats, 0), song.beatsPerBar, `${id} ${name} bar ${i + 1}`);
+        const tones = chordToMidi(chords[i], 4).map((m) => m % 12);
+        assert.ok(tones.includes(bar[0].midi! % 12), `${id} ${name} bar ${i + 1} starts off its chord`);
+      });
+    }
+    const score = buildScore(song);
+    assert.ok(score.events.every((e) => Number.isFinite(e.beat) && e.beat >= 0 && e.beat < score.beats), id);
+  }
+});
+
+test('Map regions follow the nearest kingdom without flickering at borders', () => {
+  for (const s of SETTLEMENTS) {
+    if (PLAYABLE_FACTIONS.includes(s.faction)) assert.equal(getKingdomAt(s.x, s.y), s.faction, s.id);
+    else assert.ok(PLAYABLE_FACTIONS.includes(getKingdomAt(s.x, s.y)), s.id);
+  }
+  // Walk from one capital to another, stepping back and forth at the border
+  const [a, b] = ['crownspire', 'grand_portus'].map((id) => SETTLEMENTS.find((s) => s.id === id)!);
+  let current = getKingdomAt(a.x, a.y);
+  let changes = 0;
+  for (let i = 0; i <= 200; i++) {
+    const t = Math.min(1, i / 200 + (i % 2 ? 0.004 : 0));
+    const now = getKingdomAt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, current);
+    if (now !== current) changes++;
+    current = now;
+  }
+  assert.equal(current, 'merchant');
+  assert.ok(changes <= 2, `changed ${changes} times`);
+});
+
+test('Every hero has their own battle model', () => {
+  // Read as text: the module needs Phaser, which only loads in a browser
+  const source = readFileSync(new URL('../game/animations/HeroModels.ts', import.meta.url), 'utf8');
+  for (const a of HERO_ARCHETYPES) assert.match(source, new RegExp(`^  ${a.id}: \\{`, 'm'));
+});
+
+test('Map icons fit their frames and differ by region, tier, owner and danger', () => {
+  const record = (frame: { w: number; h: number; x: number; y: number }, draw: (g: any) => void) => {
+    const calls: string[] = [];
+    const check = (x: number, y: number) =>
+      assert.ok(x >= -frame.x && x <= frame.w - frame.x && y >= -frame.y && y <= frame.h - frame.y, `drawn outside the icon at ${x}, ${y}`);
+    const oval = (x: number, y: number, w: number, h: number) => (check(x - w / 2, y - h / 2), check(x + w / 2, y + h / 2));
+    draw(
+      new Proxy({}, {
+        get: (_t, name) => (...args: any[]) => {
+          calls.push(`${String(name)}${JSON.stringify(args)}`);
+          if (String(name).endsWith('Points')) args[0].forEach((p: any) => check(p.x, p.y));
+          if (String(name).endsWith('Ellipse')) oval(args[0], args[1], args[2], args[3]);
+        },
+      })
+    );
+    return calls.join();
+  };
+  const settlement = (s: (typeof SETTLEMENTS)[number], owner = s.initialOwner) =>
+    record(SETTLEMENT_FRAME, (g) => drawSettlementIcon(g, s, owner));
+  const looks = new Map<string, string>();
+  for (const s of SETTLEMENTS) {
+    looks.set(`${s.biome} ${s.tier} ${s.difficulty} ${s.initialOwner}`, settlement(s));
+    assert.notEqual(settlement(s, 'player'), settlement(s));
+  }
+  assert.equal(new Set(looks.values()).size, looks.size);
+  record(CROWN_FRAME, drawCrownIcon);
+  for (const army of spawnInitialWorldArmies()) record(ARMY_FRAME, (g) => drawArmyIcon(g, army));
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

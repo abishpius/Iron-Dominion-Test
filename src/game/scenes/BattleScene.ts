@@ -15,6 +15,7 @@ import {
   createLayeredUnitRig,
   updateUnitFacing,
 } from '../animations/SpriteRenderer';
+import { getHeroAppearance } from '../animations/HeroAppearance';
 import { BattleUnit } from '../entities/BattleUnit';
 import { ProjectilePool } from '../entities/Projectile';
 import { SpatialGrid } from '../entities/SpatialGrid';
@@ -198,7 +199,7 @@ export class BattleScene extends Phaser.Scene {
 
   create(): void {
     SoundEngine.unlock();
-    SoundEngine.startMusic('battle');
+    SoundEngine.playBattleMusic();
 
     this.drawBattlefieldBackdrop();
     this.projectiles = new ProjectilePool(this, 140);
@@ -410,57 +411,11 @@ export class BattleScene extends Phaser.Scene {
     fg.fillRect(0, MIN_Y, FIELD_W, MAX_Y - MIN_Y + 40);
   }
 
-  private getHeroAppearance() {
-    const h = this.launchData.gameState.hero;
-    const f = FACTIONS[h.faction];
-    const chest = h.equipment.chest;
-    const helm = h.equipment.helmet;
-    const shield = h.equipment.offHand;
-    const helmetStyle: 'none' | 'cap' | 'kettle' | 'greathelm' | 'kabuto' | 'horned' | 'turban' | 'morion' | 'conical' =
-      !helm
-        ? 'none'
-        : helm.templateId.includes('greathelm') || helm.templateId.includes('crown')
-        ? 'greathelm'
-        : helm.templateId.includes('kabuto')
-        ? 'kabuto'
-        : helm.templateId.includes('horned')
-        ? 'horned'
-        : helm.templateId.includes('turban')
-        ? 'turban'
-        : helm.templateId.includes('morion')
-        ? 'morion'
-        : helm.templateId.includes('kettle')
-        ? 'kettle'
-        : 'cap';
-    const shieldStyle: 'none' | 'round' | 'kite' | 'tower' | 'buckler' =
-      !shield || !this.heroStats.shieldActive
-        ? 'none'
-        : shield.templateId.includes('tower') || shield.templateId.includes('scutum')
-        ? 'tower'
-        : shield.templateId.includes('buckler')
-        ? 'buckler'
-        : shield.templateId.includes('round')
-        ? 'round'
-        : 'kite';
-    return {
-      primaryColor: chest?.visualColor || f.primaryColor,
-      secondaryColor: chest?.accentColor || f.secondaryColor,
-      accentColor: f.accentColor,
-      skinColor: h.appearance.skinTone,
-      helmetStyle,
-      shieldStyle,
-      weaponType: this.heroStats.activeWeaponType,
-      isMounted: Boolean(h.isMounted && h.equipment.mount),
-      isHero: true,
-      side: 'ally' as const,
-    };
-  }
-
   private spawnHero(): void {
     const h = this.launchData.gameState.hero;
     const x = this.launchData.config.battleType === 'arena_duel' ? FIELD_W * 0.32 : 240;
     const y = 475;
-    const rig = createLayeredUnitRig(this, x, y, this.getHeroAppearance());
+    const rig = createLayeredUnitRig(this, x, y, getHeroAppearance(this.launchData.gameState.hero, this.heroStats));
     this.hero = {
       id: 'hero_player',
       name: h.name,
@@ -516,7 +471,7 @@ export class BattleScene extends Phaser.Scene {
   private rebuildHeroRig(): void {
     const { x, y, facingRight } = this.hero;
     this.hero.rig.container.destroy();
-    this.hero.rig = createLayeredUnitRig(this, x, y, this.getHeroAppearance());
+    this.hero.rig = createLayeredUnitRig(this, x, y, getHeroAppearance(this.launchData.gameState.hero, this.heroStats));
     updateUnitFacing(this.hero.rig, facingRight);
   }
 
@@ -1606,7 +1561,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.finished) return;
     this.finished = true;
     this.projectiles?.destroy();
-    SoundEngine.startMusic('calm');
+    SoundEngine.endBattleMusic();
     if (victory) SoundEngine.playVictory();
 
     // Tally surviving allied stacks

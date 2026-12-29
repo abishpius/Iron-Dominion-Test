@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Coins, Lock, Unlock, Trash2 } from 'lucide-react';
+import { WorldMapButton } from './WorldMapButton';
 import { EquipmentItem, EquipmentSlot, GameState, ItemCategory } from '../data/types';
 import { getRarityColor } from '../data/items';
 import { RUNES } from '../data/runes';
@@ -64,6 +65,7 @@ export const InventoryPanel: React.FC<InventoryPanelProps> = ({
       <div className="parchment-panel max-w-6xl mx-auto p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#8c704a] pb-3">
           <div className="flex items-center gap-3">
+            <WorldMapButton />
             <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
               Armory &amp; Inventory
             </h2>

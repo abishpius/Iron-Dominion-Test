@@ -161,6 +161,7 @@ export function createNewGameState(params: {
   return {
     version: SAVE_VERSION,
     saveSlotId: `slot_${Date.now().toString(36)}`,
+    campaignId: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`,
     campaignName: `${heroBase.name}'s Campaign`,
     difficulty: params.difficulty,
     worldMode: params.worldMode || 'classic',

@@ -33,6 +33,7 @@ import {
 } from '../game/systems/EconomySystem';
 import { getNgPlusTroopCostMult } from '../game/systems/ConquestSystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp, UPGRADE_EFFECTS } from '../game/systems/SettlementUpgrades';
+import { canPostContract } from '../game/systems/QuestSystem';
 import { getRelationLabel } from '../game/systems/FactionSystem';
 
 interface TownPanelProps {
@@ -255,7 +256,8 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                 </h4>
                 <button
                   onClick={props.onRefreshQuests}
-                  className="btn-medieval px-3 py-1 text-[11px] cursor-pointer"
+                  disabled={!canPostContract(state, settlement.id)}
+                  className="btn-medieval px-3 py-1 text-[11px] cursor-pointer disabled:opacity-50"
                 >
                   Seek New Contract
                 </button>

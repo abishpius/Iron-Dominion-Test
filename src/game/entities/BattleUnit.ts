@@ -40,11 +40,13 @@ export interface BattleUnit {
   burnTimer: number;
   burnDps: number;
   slowTimer: number;
+  slowMult: number;
   stunTimer: number;
   bleedTimer: number;
   tauntTimer: number;
   tauntDamageMult: number;
   venomDps: number;
+  lifesteal: number;
   dead: boolean;
   rig: LayeredUnitRig;
   bossPhase2Triggered?: boolean;

@@ -183,7 +183,7 @@ export function rollTravelEncounter(state: GameState): EncounterState | null {
 export function tickWorldArmies(state: GameState, dtSec: number): WorldArmyToken[] {
   const speed = state.worldMode === 'warlord' ? 0.015 : state.worldMode === 'living' ? 0.01 : 0.004;
   return state.worldArmies.map((tok) => {
-    if (!tok.targetSettlementId || Math.random() < 0.004) {
+    if (!tok.targetSettlementId || Math.random() < 0.24 * dtSec) {
       const sameRegion = SETTLEMENTS.filter((s) => s.faction === tok.faction || tok.faction === 'bandits');
       const pool = sameRegion.length ? sameRegion : SETTLEMENTS;
       const pick = pool[Math.floor(Math.random() * pool.length)];

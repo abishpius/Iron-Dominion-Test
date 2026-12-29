@@ -3,8 +3,8 @@ import { calculateDamage } from '../game/systems/CombatSystem';
 import { createNewGamePlusState, createNewGameState } from '../stores/gameStore';
 import { allocateAttribute, checkSkillRequirements, grantHeroXp, upgradeSkill } from '../game/systems/ProgressionSystem';
 import { checkItemRequirements, getRefineCost } from '../game/systems/EquipmentSystem';
-import { addUnitsToArmy, getArmyCapacity, getArmyUpkeep, getRecruitmentCost, getUsedCapacity, promoteStack } from '../game/systems/ArmySystem';
-import { completeQuest, progressQuests } from '../game/systems/QuestSystem';
+import { addUnitsToArmy, canFitPromotion, getArmyCapacity, getArmyUpkeep, getRecruitmentCost, getUsedCapacity, promoteStack } from '../game/systems/ArmySystem';
+import { acceptQuest, canPostContract, completeQuest, progressQuests } from '../game/systems/QuestSystem';
 import { generateBattleLoot } from '../game/systems/LootSystem';
 import {
   getNgPlusEnemyMult,
@@ -22,6 +22,7 @@ import { migrateSave } from '../persistence/migrateSave';
 import { DifficultyMode, SAVE_VERSION } from '../data/types';
 import { computeHeroStats } from '../game/systems/CharacterSystem';
 import { getActiveSkillPower } from '../game/systems/ActiveSkillPower';
+import { generateRepeatableQuest } from '../data/quests';
 import { exportSaveJson, parseImportedSaveJson } from '../persistence/saveDb';
 import { createItemInstance } from '../data/items';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
@@ -330,7 +331,7 @@ test('Backstab, Trample, Mounted Archery and Last Stand scale with rank', () => 
 test('Every rank of the timed combat abilities makes them stronger', () => {
   const ids = [
     'grd_iron_skin', 'grd_shield_wall', 'war_battle_rage', 'rng_rapid_fire', 'cav_cavalry_charge',
-    'cav_thunder_charge', 'cmd_rally', 'cmd_battle_orders', 'cmd_defensive_orders', 'cmd_reinforcement',
+    'cav_thunder_charge', 'ass_poison_blade', 'cmd_rally', 'cmd_battle_orders', 'cmd_defensive_orders', 'cmd_reinforcement',
   ];
   const total = (id: string, rank: number) =>
     Object.values(getActiveSkillPower({ [id]: rank }))
@@ -346,6 +347,58 @@ test('Every rank of the timed combat abilities makes them stronger', () => {
   assert.ok(max.ironSkinReduction < 0.75);
   assert.ok(max.thunderCharge.damageMult > max.cavalryCharge.damageMult);
   assert.deepEqual(getActiveSkillPower({}), getActiveSkillPower(Object.fromEntries(ids.map((id) => [id, 1]))));
+});
+
+test('Quests: only the matching battle counts, and held towns satisfy conquest goals', () => {
+  let state = newState();
+  const bounty = (id: string): typeof state.quests[number] => ({
+    ...state.quests[0], id, isChain: false, status: 'active', currentStage: 0,
+    stages: [{ id: 's', title: 't', description: '', targetType: 'defeat_army', targetCount: 1, progress: 0 }],
+  });
+  const two = { ...state, quests: [bounty('a'), bounty('b')] };
+  const status = (s: typeof state, id: string) => s.quests.find((q) => q.id === id)?.status;
+  assert.equal(status(progressQuests(two, { kind: 'defeat_army' }).state, 'a'), 'active');
+  const won = progressQuests(two, { kind: 'defeat_army', questId: 'a' }).state;
+  assert.equal(status(won, 'a'), 'ready');
+  assert.equal(status(won, 'b'), 'active');
+
+  state = transferSettlementOwnership(state, 'redwood_hideout', 'player', false);
+  state = acceptQuest(state, 'chain_aur_1');
+  assert.equal(status(state, 'chain_aur_1'), 'active');
+  assert.equal(status(progressQuests(state, { kind: 'defeat_army', questId: 'chain_aur_1' }).state, 'chain_aur_1'), 'ready');
+  const capital = transferSettlementOwnership(newState(), 'crownspire', 'player', false);
+  assert.equal(status(acceptQuest(capital, 'chain_aur_3'), 'chain_aur_3'), 'ready');
+});
+
+test('Contract boards and finished contracts are capped', () => {
+  let state = { ...newState(), quests: [] as ReturnType<typeof newState>['quests'] };
+  for (let i = 0; i < 3; i++) {
+    assert.equal(canPostContract(state, 'oakford'), true);
+    state = { ...state, quests: [generateRepeatableQuest('oakford', 1), ...state.quests] };
+  }
+  assert.equal(canPostContract(state, 'oakford'), false);
+  for (let i = 0; i < 40; i++) {
+    const q = { ...generateRepeatableQuest('oakford', 1), status: 'ready' as const };
+    state = completeQuest({ ...state, quests: [q, ...state.quests] }, q.id);
+  }
+  assert.equal(state.quests.filter((q) => q.status === 'completed').length, 20);
+  assert.equal(state.quests.filter((q) => q.status === 'available').length, 3);
+});
+
+test('Promotions respect army capacity', () => {
+  const state = newState();
+  const heavier = UNIT_LIST.find((u) => u.leadershipCost > 1 && !u.id.startsWith('champ_'))!;
+  const full = { ...state, army: addUnitsToArmy([], 'aur_militia', getArmyCapacity(state)) };
+  assert.equal(canFitPromotion(full, 'aur_militia', 'aur_footman'), true);
+  assert.equal(canFitPromotion(full, 'aur_militia', heavier.id), false);
+});
+
+test('Commander passives strengthen soldiers', () => {
+  const { hero } = newState();
+  const stats = computeHeroStats({ ...hero, skills: { cmd_inspiring_presence: 3, cmd_grand_commander: 2 } });
+  assert.equal(stats.allyArmorBonus, 12);
+  assert.ok(Math.abs(stats.troopXpMult - 1.2) < 1e-9);
+  assert.notEqual(newState().campaignId, newState().campaignId);
 });
 
 console.log(`\nALL ${passed} TESTS PASSED.`);

@@ -249,7 +249,16 @@ export const QuestsPanel: React.FC<QuestsPanelProps> = ({
                           Accept Quest
                         </button>
                       )}
-                      {q.status === 'ready' && (
+                      {q.status === 'ready' && q.stages[q.stages.length - 1]?.choiceOptions?.map((ch) => (
+                        <button
+                          key={ch.id}
+                          onClick={() => onCompleteQuest(q.id, ch.id)}
+                          className="btn-gold px-3 py-1 text-xs font-bold cursor-pointer"
+                        >
+                          {ch.label}
+                        </button>
+                      ))}
+                      {q.status === 'ready' && !q.stages[q.stages.length - 1]?.choiceOptions && (
                         <button onClick={() => onCompleteQuest(q.id)} className="btn-crimson px-3 py-1 text-xs font-bold cursor-pointer">
                           Claim Reward
                         </button>

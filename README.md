@@ -1,6 +1,6 @@
 # Iron & Dominion
 
-An open-world medieval action RPG and army conquest game inspired by classic Flash strategy RPGs, built with **React**, **TypeScript**, **Phaser 3**, **Vite**, **IndexedDB**, and synthesized local **Web Audio**.
+An open-world medieval action RPG and army conquest game inspired by classic Flash strategy RPGs, built with **React**, **TypeScript**, **Phaser 4**, **Vite**, **IndexedDB**, and synthesized local **Web Audio**.
 
 ## Running Locally
 
@@ -18,7 +18,7 @@ npm run build
 Run automated system tests:
 
 ```bash
-npx tsx src/tests/runTests.ts
+npm test
 ```
 
 ## Controls (Real-Time Combat)
@@ -39,7 +39,7 @@ npx tsx src/tests/runTests.ts
 
 - **`src/data/`**: Data-driven definitions for 6 playable civilizations, 12 hero archetypes, 62 military units & 6 legendary champions, 110+ weapons/armor/mounts/accessories, 10 runes, 6 interconnected skill trees (37 skills), 44 conquerable settlements, and 18 handcrafted multi-stage faction quest chains + repeatable quest generator.
 - **`src/game/systems/`**: Pure simulation modules (`CombatSystem`, `CharacterSystem`, `ProgressionSystem`, `EquipmentSystem`, `ArmySystem`, `EconomySystem`, `LootSystem`, `QuestSystem`, `ConquestSystem`, `FactionSystem`, `WorldEventSystem`, `AlliedAI`, `EnemyAI`).
-- **`src/game/scenes/`**: Phaser 3 scenes (`WorldMapScene`, `TownScene`, `BattleScene`, `SiegeScene`, `ArenaScene`) using layered animated sprites (`SpriteRenderer.ts`), spatial hash target queries (`SpatialGrid.ts`), and object-pooled projectiles (`Projectile.ts`).
+- **`src/game/scenes/`**: Phaser 4 scenes (`WorldMapScene`, `TownScene`, `BattleScene`, `SiegeScene`, `ArenaScene`) using layered animated sprites (`SpriteRenderer.ts`), spatial hash target queries (`SpatialGrid.ts`), and object-pooled projectiles (`Projectile.ts`).
 - **`src/game/audio/SoundEngine.ts`**: Offline synthesized Web Audio FX and background ambience (no external audio required).
 - **`src/persistence/`**: IndexedDB multi-slot save/load manager with JSON export/import and `localStorage` preferences.
 - **`src/components/`**: Parchment, timber, and brass UI panels (`TitleScreen`, `CharacterCreation`, `GameHUD`, `TownPanel`, `BattleHUD`, `CharacterPanel`, `InventoryPanel`, `SkillsPanel`, `ArmyPanel`, `QuestsPanel`, `KingdomPanel`, `SettingsPanel`, `DebugSandboxPanel`, `SaveLoadModal`, `BattleResultsModal`, `EncounterModal`, `PreBattleModal`).

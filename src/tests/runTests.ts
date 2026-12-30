@@ -20,6 +20,7 @@ import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { attacksOnContact, canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
 import { ARMY_FRAME, CROWN_FRAME, drawArmyIcon, drawCrownIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
+import { getViewRect } from '../game/systems/WorldView';
 import { getKingdomAt } from '../game/systems/KingdomRegions';
 import { buildScore, chordToMidi, parseMelody } from '../game/audio/music/score';
 import { SONGS } from '../game/audio/music/songs';
@@ -629,6 +630,16 @@ test('Bandits and enemy kingdoms attack on contact, other patrols do not', () =>
   assert.deepEqual([...attackers(state)], ['bandits']);
   const atWar = transferSettlementOwnership(state, 'willowrest', 'player', false);
   assert.deepEqual([...attackers(atWar)].sort(), ['bandits', 'shogunate']);
+});
+
+test('The view follows the hero and stays inside the world', () => {
+  const middle = getViewRect(0.5, 0.5);
+  assert.ok(Math.abs(middle.x + middle.w / 2 - 0.5) < 1e-9 && Math.abs(middle.y + middle.h / 2 - 0.5) < 1e-9);
+  for (const s of [...SETTLEMENTS, { x: 0.06, y: 0.08 }, { x: 0.94, y: 0.92 }]) {
+    const v = getViewRect(s.x, s.y);
+    assert.ok(v.x > 0 && v.y > 0 && v.x + v.w < 1 && v.y + v.h < 1);
+    assert.ok(s.x > v.x && s.x < v.x + v.w && s.y > v.y && s.y < v.y + v.h, 'the hero is off screen');
+  }
 });
 
 test('Map icons fit their frames and differ by region, tier, owner and danger', () => {

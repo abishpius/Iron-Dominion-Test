@@ -97,6 +97,8 @@ import { BattleResultsModal } from './components/BattleResultsModal';
 import { EncounterModal } from './components/EncounterModal';
 import { PreBattleModal } from './components/PreBattleModal';
 import { VictoryModal } from './components/VictoryModal';
+import { WorldOverview } from './components/WorldOverview';
+import { ENTER_DISTANCE, RIDE_SPEED, WALK_SPEED } from './game/systems/WorldView';
 
 function IronAndDominionApp() {
   const [screen, setScreen] = useState<ScreenMode>('TITLE');
@@ -438,40 +440,8 @@ function IronAndDominionApp() {
     if (activeTab === 'world') {
       game.scene.add('WorldMapScene', WorldMapScene, true, {
         getState: () => stateRef.current!,
-        onSelectSettlement: (sid: string) => {
-          const cur = stateRef.current;
-          const def = SETTLEMENT_MAP[sid];
-          if (!cur || !def) return;
-          const dist = Math.hypot(def.x - cur.playerX, def.y - cur.playerY);
-          if (dist < 0.045) {
-            enterSettlement(sid);
-          } else {
-            setGameState((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    travelTargetX: def.x,
-                    travelTargetY: def.y,
-                    travelTargetSettlementId: sid,
-                    travelEtaSec: Math.max(1, Math.round(dist * 18)),
-                  }
-                : prev
-            );
-          }
-        },
-        onClickTerrain: (nx: number, ny: number) => {
-          setGameState((prev) => {
-            if (!prev) return prev;
-            const dist = Math.hypot(nx - prev.playerX, ny - prev.playerY);
-            return {
-              ...prev,
-              travelTargetX: nx,
-              travelTargetY: ny,
-              travelTargetSettlementId: null,
-              travelEtaSec: Math.max(1, Math.round(dist * 18)),
-            };
-          });
-        },
+        onSelectSettlement: selectSettlement,
+        onClickTerrain: travelToPlace,
         onClickEnemyArmy: fightArmy,
         onTouchEnemyArmy: (tokenId: string) => {
           const cur = stateRef.current;
@@ -553,6 +523,39 @@ function IronAndDominionApp() {
     setActiveTab('town');
   }, [showToast]);
 
+  // Step inside a settlement the hero is standing at, or set out for it
+  const selectSettlement = useCallback((sid: string) => {
+    const cur = stateRef.current;
+    const def = SETTLEMENT_MAP[sid];
+    if (!cur || !def) return;
+    const dist = Math.hypot(def.x - cur.playerX, def.y - cur.playerY);
+    if (dist < ENTER_DISTANCE) {
+      enterSettlement(sid);
+      return;
+    }
+    setGameState((prev) =>
+      prev
+        ? { ...prev, travelTargetX: def.x, travelTargetY: def.y, travelTargetSettlementId: sid, travelEtaSec: Math.max(1, Math.round(dist / WALK_SPEED)) }
+        : prev
+    );
+  }, [enterSettlement]);
+
+  const travelToPlace = useCallback((x: number, y: number) => {
+    const nx = Math.max(0.06, Math.min(0.94, x));
+    const ny = Math.max(0.08, Math.min(0.92, y));
+    setGameState((prev) =>
+      prev
+        ? {
+            ...prev,
+            travelTargetX: nx,
+            travelTargetY: ny,
+            travelTargetSettlementId: null,
+            travelEtaSec: Math.max(1, Math.round(Math.hypot(nx - prev.playerX, ny - prev.playerY) / WALK_SPEED)),
+          }
+        : prev
+    );
+  }, []);
+
   // World map real-time travel (WASD/Arrows + click-to-move) & living-world tick
   useEffect(() => {
     if (screen !== 'GAME' || activeTab !== 'world') return;
@@ -583,7 +586,7 @@ function IronAndDominionApp() {
             ? s
             : best
         );
-        if (Math.hypot(near.x - cur.playerX, near.y - cur.playerY) < 0.055) {
+        if (Math.hypot(near.x - cur.playerX, near.y - cur.playerY) < ENTER_DISTANCE) {
           enterSettlement(near.id);
         }
       }
@@ -606,7 +609,7 @@ function IronAndDominionApp() {
       const cur = stateRef.current;
 
       if (cur && !cur.activeEncounter && !gateRef.current) {
-        const travelSpeed = cur.hero.isMounted && cur.hero.equipment.mount ? 0.085 : 0.06;
+        const travelSpeed = cur.hero.isMounted && cur.hero.equipment.mount ? RIDE_SPEED : WALK_SPEED;
 
         let kx = 0;
         let ky = 0;
@@ -626,7 +629,7 @@ function IronAndDominionApp() {
 
           travelEncounterCooldown.current += dt;
           let triggeredEncounter: GameState['activeEncounter'] = null;
-          if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 1.9 * dt) {
+          if (travelEncounterCooldown.current > 6.3 && !cur.debug.disableEncounters && Math.random() < 1.27 * dt) {
             travelEncounterCooldown.current = 0;
             triggeredEncounter = rollTravelEncounter(cur);
             if (triggeredEncounter) heldKeys.clear();
@@ -653,7 +656,8 @@ function IronAndDominionApp() {
           const dy = cur.travelTargetY! - cur.playerY;
           const dist = Math.hypot(dx, dy);
 
-          if (dist < 0.012) {
+          // Settlements are entered at the gates, anywhere else is walked to exactly
+          if (dist < (cur.travelTargetSettlementId ? 0.012 : travelSpeed * dt)) {
             const arriveSid = cur.travelTargetSettlementId;
             if (arriveSid) {
               enterSettlement(arriveSid);
@@ -665,7 +669,7 @@ function IronAndDominionApp() {
           } else {
             travelEncounterCooldown.current += dt;
             let triggeredEncounter: GameState['activeEncounter'] = null;
-            if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 1.9 * dt) {
+            if (travelEncounterCooldown.current > 6.3 && !cur.debug.disableEncounters && Math.random() < 1.27 * dt) {
               travelEncounterCooldown.current = 0;
               triggeredEncounter = rollTravelEncounter(cur);
             }
@@ -841,6 +845,11 @@ function IronAndDominionApp() {
     setGameState((p) => (p ? { ...p, currentSettlementId: null } : p));
     setActiveTab('world');
   };
+  const nearest =
+    gameState &&
+    SETTLEMENTS.reduce((best, s) =>
+      Math.hypot(s.x - gameState.playerX, s.y - gameState.playerY) < Math.hypot(best.x - gameState.playerX, best.y - gameState.playerY) ? s : best
+    );
   /** Shows the world map with the hero on their way to a settlement. */
   const marchTo = (sid: string) => {
     const def = SETTLEMENT_MAP[sid];
@@ -893,10 +902,13 @@ function IronAndDominionApp() {
 
               {/* World Map Subtle Floating Controls */}
               {activeTab === 'world' && (
+                <WorldOverview state={gameState} onSelectSettlement={selectSettlement} onSelectPlace={travelToPlace} />
+              )}
+              {activeTab === 'world' && nearest && (
                 <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 z-20">
                   <div className="pointer-events-auto timber-panel px-4 py-2 text-xs flex items-center gap-3">
                     <span className="text-[#f0cb75] font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-                      WASD to move · Click any settlement to travel &amp; enter
+                      WASD or click to travel · M opens the map
                     </span>
                     {gameState.travelTargetX !== null && (
                       <span className="font-mono text-[#e8dcc2]">
@@ -905,19 +917,8 @@ function IronAndDominionApp() {
                     )}
                   </div>
                   <div className="pointer-events-auto flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        const near = SETTLEMENTS.reduce((best, s) =>
-                          Math.hypot(s.x - gameState.playerX, s.y - gameState.playerY) <
-                          Math.hypot(best.x - gameState.playerX, best.y - gameState.playerY)
-                            ? s
-                            : best
-                        );
-                        enterSettlement(near.id);
-                      }}
-                      className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      Enter Nearest Town
+                    <button onClick={() => selectSettlement(nearest.id)} className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer">
+                      {Math.hypot(nearest.x - gameState.playerX, nearest.y - gameState.playerY) < ENTER_DISTANCE ? 'Enter' : 'Travel to'} {nearest.name}
                     </button>
                   </div>
                 </div>

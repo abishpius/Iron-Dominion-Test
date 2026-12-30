@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useState } from 'react';
+import React, { memo, useCallback, useEffect, useState } from 'react';
 import { Map as MapIcon, X } from 'lucide-react';
 import { GameState, SettlementState } from '../data/types';
 import { FACTIONS } from '../data/factions';
@@ -6,6 +6,7 @@ import { SETTLEMENTS } from '../data/settlements';
 import { GAME_ASSETS } from '../game/assets';
 import { ARMY_FRAME, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
 import { armyImage, settlementImage } from '../game/animations/iconImages';
+import { isHostileSettlement } from '../game/systems/SettlementAccess';
 import { getViewRect } from '../game/systems/WorldView';
 
 interface WorldOverviewProps {
@@ -29,8 +30,8 @@ const Terrain = () => (
 );
 
 /** Kept apart from the moving pieces so it isn't redrawn on every frame of travel. */
-const Settlements = memo<{ settlements: Record<string, SettlementState>; questIds: string; onSelect: (id: string) => void }>(
-  ({ settlements, questIds, onSelect }) => (
+const Settlements = memo<{ settlements: Record<string, SettlementState>; questIds: string; hostileIds: string; onSelect: (id: string) => void }>(
+  ({ settlements, questIds, hostileIds, onSelect }) => (
     <>
       {SETTLEMENTS.map((s) => {
         const owner = settlements[s.id]?.owner ?? s.initialOwner;
@@ -55,7 +56,9 @@ const Settlements = memo<{ settlements: Record<string, SettlementState>; questId
               )}
             </button>
             <span
-              className={`absolute pointer-events-none -translate-x-1/2 whitespace-nowrap text-[#21160d] leading-none ${
+              className={`absolute pointer-events-none -translate-x-1/2 whitespace-nowrap leading-none ${
+                hostileIds.split(',').includes(s.id) ? 'text-[#c4120a] font-bold' : 'text-[#21160d]'
+              } ${
                 s.tier === 'capital' ? 'text-xs font-bold' : 'text-[10px] hidden md:block'
               }`}
               style={{
@@ -79,6 +82,14 @@ export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, onSelectSet
   const [open, setOpen] = useState(false);
   const { playerX: x, playerY: y } = state;
   const view = getViewRect(x, y);
+
+  const selectSettlement = useCallback(
+    (id: string) => {
+      onSelectSettlement(id);
+      setOpen(false);
+    },
+    [onSelectSettlement]
+  );
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -134,6 +145,7 @@ export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, onSelectSet
     );
   }
 
+  const hostileIds = SETTLEMENTS.filter((s) => isHostileSettlement(state, s.id)).map((s) => s.id).join();
   const questIds = state.quests
     .map((q) => (q.status === 'active' ? q.stages[q.currentStage]?.targetId : q.status === 'ready' ? q.giverSettlementId : null))
     .filter(Boolean)
@@ -173,10 +185,8 @@ export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, onSelectSet
           <Settlements
             settlements={state.settlements}
             questIds={questIds}
-            onSelect={(id) => {
-              onSelectSettlement(id);
-              setOpen(false);
-            }}
+            hostileIds={hostileIds}
+            onSelect={selectSettlement}
           />
           {state.worldArmies.map((a) => (
             <img

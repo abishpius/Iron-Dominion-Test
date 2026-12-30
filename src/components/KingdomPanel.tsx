@@ -1,7 +1,8 @@
-import React from 'react';
-import { Crown, Coins } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { ChevronRight, Coins, Crown, MapPin } from 'lucide-react';
+import { StarRating } from './StarRating';
 import { WorldMapButton } from './WorldMapButton';
-import { GameState } from '../data/types';
+import { FactionId, GameState, SettlementDef } from '../data/types';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
 import { SETTLEMENTS } from '../data/settlements';
 import { isAtWarWith } from '../game/systems/SettlementAccess';
@@ -9,9 +10,16 @@ import { getRelationLabel } from '../game/systems/FactionSystem';
 import { formatGold, getEffectiveSecurity, getSettlementDailyIncome, getTotalKingdomIncome } from '../game/systems/EconomySystem';
 import { isWorldConquered } from '../game/systems/ConquestSystem';
 
+/** A kingdom, or the settlements that belong to none. */
+type Realm = FactionId | 'free';
+
+const isInRealm = (s: SettlementDef, realm: Realm) =>
+  realm === 'free' ? !PLAYABLE_FACTIONS.includes(s.faction) : s.faction === realm;
+
 interface KingdomPanelProps {
   state: GameState;
   onCollectAllTaxes: () => void;
+  onVisitSettlement: (id: string) => void;
   onTravelToSettlement: (id: string) => void;
   onOpenVictory?: () => void;
 }
@@ -19,6 +27,7 @@ interface KingdomPanelProps {
 export const KingdomPanel: React.FC<KingdomPanelProps> = ({
   state,
   onCollectAllTaxes,
+  onVisitSettlement,
   onTravelToSettlement,
   onOpenVictory,
 }) => {
@@ -26,6 +35,43 @@ export const KingdomPanel: React.FC<KingdomPanelProps> = ({
   const pendingTotal = owned.reduce((sum, s) => sum + (state.settlements[s.id]?.taxPending ?? 0), 0);
   const dailyIncome = getTotalKingdomIncome(state);
   const worldWon = isWorldConquered(state);
+
+  // Which realm's settlements are listed. None means the player's own
+  const [realm, setRealm] = useState<Realm | null>(null);
+  const listRef = useRef<HTMLHeadingElement>(null);
+  const listed = (realm ? SETTLEMENTS.filter((s) => isInRealm(s, realm)) : [...owned]).sort(
+    (a, b) => a.difficulty - b.difficulty || a.name.localeCompare(b.name)
+  );
+  const listedOwned = listed.filter((s) => state.settlements[s.id]?.owner === 'player').length;
+  const selectRealm = (next: Realm | null) => {
+    setRealm(next);
+    // On narrow screens the list is above the kingdoms, so bring it back into view
+    listRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  const realms = [
+    ...PLAYABLE_FACTIONS.map((fid) => {
+      const fd = FACTIONS[fid];
+      const rel = state.factionRelations[fid] ?? 0;
+      const champDead = state.hero.championsDefeated.includes(fd.championUnitId);
+      return {
+        id: fid as Realm,
+        name: fd.name,
+        color: fd.primaryColor,
+        note: `Champion: ${fd.championName}${champDead ? ' (Defeated)' : ''}`,
+        status: isAtWarWith(state, fid) ? 'At War' : getRelationLabel(rel),
+        relation: rel as number | null,
+      };
+    }),
+    {
+      id: 'free' as Realm,
+      name: 'Free & Outlaw Lands',
+      color: FACTIONS.neutral.primaryColor,
+      note: 'Neutral towns, ruins and bandit camps',
+      status: '',
+      relation: null,
+    },
+  ];
 
   return (
     <div className="w-full h-full overflow-y-auto p-5 bg-[#201812]">
@@ -72,35 +118,80 @@ export const KingdomPanel: React.FC<KingdomPanelProps> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Owned Settlements */}
+          {/* Settlements of the player or the chosen realm */}
           <div className="lg:col-span-7 space-y-3">
-            <h3 className="text-base font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-              Your Settlements ({owned.length})
-            </h3>
-            {owned.length === 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 ref={listRef} className="text-base font-bold" style={{ fontFamily: 'var(--font-display)' }}>
+                {realm ? realms.find((r) => r.id === realm)?.name : 'Your Settlements'} ({listed.length})
+              </h3>
+              {realm && (
+                <button onClick={() => selectRealm(null)} className="btn-medieval px-3 py-1.5 text-xs cursor-pointer">
+                  Show Your Settlements
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-[#59442b]">
+              {realm
+                ? `You hold ${listedOwned} of ${listed.length} settlements here.`
+                : 'Choose a kingdom to see its settlements.'}
+            </p>
+            {listed.length === 0 ? (
               <div className="parchment-inset p-4 text-xs text-[#5c462e]">
                 You hold no settlements yet. Build your army and assault a 1★ village like Oakford, Willowrest, Pinewatch, Windcamp, Amber Oasis, or Saltbrook!
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {owned.map((s) => {
+                {listed.map((s) => {
                   const st = state.settlements[s.id];
+                  const mine = st.owner === 'player';
+                  const owner = FACTIONS[st.owner] ?? FACTIONS.neutral;
                   return (
-                    <div key={s.id} className="parchment-inset p-3 flex items-center justify-between gap-2 text-xs">
-                      <div>
-                        <div className="font-bold text-sm" style={{ fontFamily: 'var(--font-display)' }}>
+                    <div
+                      key={s.id}
+                      className="parchment-inset p-3 flex items-center justify-between gap-2 text-xs"
+                      style={{ borderLeft: `4px solid ${owner.primaryColor}` }}
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="font-bold text-sm leading-tight" style={{ fontFamily: 'var(--font-display)' }}>
                           {s.name}
                         </div>
-                        <div className="font-mono text-[#5c462e]">
-                          {getSettlementDailyIncome(state, s.id)}g/d · Tax {st.taxPending}g · Sec {getEffectiveSecurity(st)}%
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[#5c462e]">
+                          <StarRating stars={s.difficulty} />
+                          <span className="capitalize">{s.tier.replace('_', ' ')}</span>
                         </div>
+                        {mine ? (
+                          <div className="text-[#5c462e]">
+                            <div>Earns {getSettlementDailyIncome(state, s.id)}g a day</div>
+                            <div>Security {getEffectiveSecurity(st)}%</div>
+                            {st.taxPending > 0 && <div className="font-bold text-[#2e6b3f]">{st.taxPending}g to collect</div>}
+                          </div>
+                        ) : (
+                          <div className="text-[#5c462e]">
+                            <div>{owner.name}</div>
+                            <div>{st.garrison.reduce((sum, g) => sum + g.count, 0)} defenders</div>
+                          </div>
+                        )}
                       </div>
-                      <button
-                        onClick={() => onTravelToSettlement(s.id)}
-                        className="btn-medieval px-2.5 py-1 text-[11px] cursor-pointer"
-                      >
-                        Visit
-                      </button>
+                      <div className="flex flex-col items-end gap-1.5 shrink-0">
+                        {mine && realm && (
+                          <span className="flex items-center gap-1 text-[11px] font-bold text-[#7a2e8c]">
+                            <Crown className="w-3 h-3" /> Yours
+                          </span>
+                        )}
+                        {mine ? (
+                          <button onClick={() => onVisitSettlement(s.id)} className="btn-medieval px-3 py-1.5 text-[11px] cursor-pointer">
+                            Visit
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => onTravelToSettlement(s.id)}
+                            className="btn-medieval px-3 py-1.5 text-[11px] flex items-center gap-1 cursor-pointer"
+                          >
+                            <MapPin className="w-3 h-3" />
+                            Travel
+                          </button>
+                        )}
+                      </div>
                     </div>
                   );
                 })}
@@ -129,29 +220,48 @@ export const KingdomPanel: React.FC<KingdomPanelProps> = ({
               Six Civilizations
             </h3>
             <div className="space-y-2">
-              {PLAYABLE_FACTIONS.map((fid) => {
-                const fd = FACTIONS[fid];
-                const rel = state.factionRelations[fid] ?? 0;
-                const count = SETTLEMENTS.filter((s) => state.settlements[s.id]?.owner === fid).length;
-                const champDead = state.hero.championsDefeated.includes(fd.championUnitId);
+              {realms.map((r) => {
+                const lands = SETTLEMENTS.filter((s) => isInRealm(s, r.id));
+                const taken = lands.filter((s) => state.settlements[s.id]?.owner === 'player').length;
+                const selected = realm === r.id;
                 return (
-                  <div key={fid} className="parchment-inset p-3 flex items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="w-3.5 h-3.5 border border-black/30 shrink-0" style={{ backgroundColor: fd.primaryColor }} />
-                      <div className="min-w-0">
-                        <div className="font-bold truncate" style={{ fontFamily: 'var(--font-display)' }}>
-                          {fd.name}
+                  <button
+                    key={r.id}
+                    onClick={() => selectRealm(selected ? null : r.id)}
+                    aria-pressed={selected}
+                    className={`w-full p-3 flex items-center justify-between gap-3 text-xs text-left border cursor-pointer ${
+                      selected
+                        ? 'bg-[#2e2217] text-[#f5e6c5] border-[#c99636]'
+                        : 'bg-[#e8d9b5] text-[#291e14] border-[#967e57] hover:bg-[#f3e8cc]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <span className="w-3.5 h-3.5 border border-black/30 shrink-0" style={{ backgroundColor: r.color }} />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold truncate text-sm" style={{ fontFamily: 'var(--font-display)' }}>
+                          {r.name}
                         </div>
-                        <div className="text-[11px] text-[#5c462e]">
-                          {count} holdings · Champion: {fd.championName} {champDead ? '(Defeated)' : ''}
+                        <div className="text-[11px] opacity-80 truncate">{r.note}</div>
+                        <div className="flex items-center gap-2 mt-1">
+                          <div className="h-1.5 flex-1 bg-black/20 border border-black/20">
+                            <div className="h-full bg-[#9b26b6]" style={{ width: `${(taken / lands.length) * 100}%` }} />
+                          </div>
+                          <span className="text-[11px] opacity-90 shrink-0">
+                            {taken} of {lands.length} conquered
+                          </span>
                         </div>
                       </div>
                     </div>
-                    <div className="font-mono text-right shrink-0">
-                      <div className="font-bold">{isAtWarWith(state, fid) ? 'At War' : getRelationLabel(rel)}</div>
-                      <div className="text-[10px] text-[#6e5233]">{rel}</div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {r.relation !== null && (
+                        <div className="text-right">
+                          <div className="font-bold">{r.status}</div>
+                          <div className="text-[11px] opacity-80">Relations {r.relation > 0 ? '+' : ''}{r.relation}</div>
+                        </div>
+                      )}
+                      <ChevronRight className="w-4 h-4 opacity-70" />
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>

@@ -841,6 +841,15 @@ function IronAndDominionApp() {
     setGameState((p) => (p ? { ...p, currentSettlementId: null } : p));
     setActiveTab('world');
   };
+  /** Shows the world map with the hero on their way to a settlement. */
+  const marchTo = (sid: string) => {
+    const def = SETTLEMENT_MAP[sid];
+    if (!def) return;
+    setGameState((p) =>
+      p ? { ...p, currentSettlementId: null, travelTargetX: def.x, travelTargetY: def.y, travelTargetSettlementId: sid, travelEtaSec: 4 } : p
+    );
+    setActiveTab('world');
+  };
   const leaveGate = () => {
     setGateSettlementId(null);
     openWorldMap();
@@ -1354,14 +1363,7 @@ function IronAndDominionApp() {
               {activeTab === 'quests' && (
                 <QuestsPanel
                   state={gameState}
-                  onTravelToSettlement={(sid) => {
-                    const def = SETTLEMENT_MAP[sid];
-                    if (!def) return;
-                    setGameState((p) =>
-                      p ? { ...p, currentSettlementId: null, travelTargetX: def.x, travelTargetY: def.y, travelTargetSettlementId: sid, travelEtaSec: 4 } : p
-                    );
-                    setActiveTab('world');
-                  }}
+                  onTravelToSettlement={marchTo}
                   onAcceptQuest={(qid) => {
                     setGameState((p) => (p ? acceptQuest(p, qid) : p));
                     showToast('Quest accepted!');
@@ -1408,7 +1410,8 @@ function IronAndDominionApp() {
                     });
                     SoundEngine.playCoin();
                   }}
-                  onTravelToSettlement={(sid) => enterSettlement(sid)}
+                  onVisitSettlement={(sid) => enterSettlement(sid)}
+                  onTravelToSettlement={marchTo}
                   onOpenVictory={() => setVictoryDismissed(false)}
                 />
               )}

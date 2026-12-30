@@ -14,7 +14,7 @@ import {
 } from '../animations/MapIcons';
 import { animateUnitRig, createLayeredUnitRig, LayeredUnitRig, updateUnitFacing } from '../animations/SpriteRenderer';
 import { computeHeroStats } from '../systems/CharacterSystem';
-import { attacksOnContact } from '../systems/SettlementAccess';
+import { attacksOnContact, isHostileSettlement } from '../systems/SettlementAccess';
 
 export interface WorldMapCallbacks {
   getState: () => GameState;
@@ -27,6 +27,9 @@ export interface WorldMapCallbacks {
 
 const MAP_W = 1280;
 const MAP_H = 720;
+const LABEL_COLOR = '#21160d';
+/** Names of settlements that have closed their gates because their kingdom is at war with the hero. */
+const HOSTILE_LABEL_COLOR = '#c4120a';
 const ICON = 1 / ICON_SCALE;
 const HERO_SCALE = 0.95;
 const MOUNTED_HERO_SCALE = 0.78;
@@ -51,6 +54,7 @@ export class WorldMapScene extends Phaser.Scene {
     string,
     {
       icon: Phaser.GameObjects.Image;
+      label: Phaser.GameObjects.Text;
       quest: Phaser.GameObjects.Image;
       crown: Phaser.GameObjects.Image;
       glow: Phaser.GameObjects.Ellipse;
@@ -144,12 +148,12 @@ export class WorldMapScene extends Phaser.Scene {
         .setOrigin(SETTLEMENT_FRAME.x / SETTLEMENT_FRAME.w, SETTLEMENT_FRAME.y / SETTLEMENT_FRAME.h)
         .setScale(ICON)
         .setDepth(20 + s.y);
-      this.add
+      const label = this.add
         .text(px, py + 23, s.name, {
           fontFamily: 'Cinzel, Georgia, serif',
           fontSize: s.tier === 'capital' ? '12px' : '10px',
           fontStyle: s.tier === 'capital' ? 'bold' : 'normal',
-          color: '#21160d',
+          color: LABEL_COLOR,
           stroke: '#f7ebd1',
           strokeThickness: 3,
         })
@@ -182,7 +186,7 @@ export class WorldMapScene extends Phaser.Scene {
       icon.on('pointerover', () => icon.setScale(ICON * 1.15));
       icon.on('pointerout', () => icon.setScale(ICON));
 
-      this.settlementIcons.set(s.id, { icon, quest, crown, glow, pulse, owner });
+      this.settlementIcons.set(s.id, { icon, label, quest, crown, glow, pulse, owner });
     }
 
     // The player's own hero, as they look in battle
@@ -281,6 +285,8 @@ export class WorldMapScene extends Phaser.Scene {
         m.owner = owner;
         m.icon.setTexture(settlementTexture(this, s, owner));
       }
+      const labelColor = isHostileSettlement(st, s.id) ? HOSTILE_LABEL_COLOR : LABEL_COLOR;
+      if (m.label.style.color !== labelColor) m.label.setColor(labelColor);
       // Mark where active quests lead
       const hasQuestHere = st.quests.some(
         (q) =>

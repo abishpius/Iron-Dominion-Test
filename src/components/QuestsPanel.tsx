@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Swords, MapPin, Crown, Search } from 'lucide-react';
+import { countSoldiers } from '../game/systems/DifficultySystem';
 import { WorldMapButton } from './WorldMapButton';
 import { FactionId, GameState, QuestState } from '../data/types';
 import { SETTLEMENT_MAP, SETTLEMENTS } from '../data/settlements';
@@ -153,7 +154,7 @@ export const QuestsPanel: React.FC<QuestsPanelProps> = ({
                       const st = state.settlements[s.id];
                       const ownerId = st?.owner ?? s.initialOwner;
                       const ownerDef = FACTIONS[ownerId] || FACTIONS.neutral;
-                      const defenders = st?.garrison.reduce((sum, g) => sum + g.count, 0) ?? 0;
+                      const defenders = st ? countSoldiers(st.garrison, state.difficulty) : 0;
                       return (
                         <div key={s.id} className="parchment-inset p-3 flex items-center justify-between gap-3">
                           <div className="min-w-0 space-y-0.5">

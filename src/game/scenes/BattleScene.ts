@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { getBossHealthBars, getHealthBarColor } from '../systems/Bosses';
+import { BossSpec } from '../../data/types';
 import {
   ArmyStack,
   BattleConfig,
@@ -55,8 +57,7 @@ export interface BattleHudSnapshot {
   battleTitle: string;
   stageLabel?: string;
   buffs: { label: string; time: number; color: string }[];
-  championHpPct?: number;
-  championName?: string;
+  bosses: { id: string; name: string; hpPct: number; healthBars: number; maxHealthBars: number }[];
 }
 
 export interface BattleResultPayload {
@@ -102,6 +103,7 @@ export class BattleScene extends Phaser.Scene {
   private damageBuffTimer = 0;
   private armorBuffTimer = 0;
   private units: BattleUnit[] = [];
+  private bossHealthBars = new Map<string, number>(); // at the start of the battle, by unit id
   private grid = new SpatialGrid<BattleUnit>(104);
   private projectiles!: ProjectilePool;
 
@@ -155,6 +157,7 @@ export class BattleScene extends Phaser.Scene {
   init(data: BattleLaunchData): void {
     this.launchData = data;
     this.units = [];
+    this.bossHealthBars.clear();
     this.allyReserveQueue = [];
     this.enemyReserveQueue = [];
     this.initialAllyStacks.clear();
@@ -261,8 +264,14 @@ export class BattleScene extends Phaser.Scene {
 
     // Spawn legendary champion boss if duel or capital siege
     if (config.championUnitId && UNITS[config.championUnitId]) {
-      this.spawnSoldier(config.championUnitId, 'enemy', 'front', 'Elite', undefined, true);
+      this.spawnBoss({
+        unitId: config.championUnitId,
+        name: UNITS[config.championUnitId].name,
+        strength: 1,
+        healthBars: getBossHealthBars(gameState.difficulty),
+      });
     }
+    for (const boss of config.bosses ?? []) this.spawnBoss(boss);
 
     // Keyboard & mouse controls
     if (this.input.keyboard) {
@@ -462,6 +471,7 @@ export class BattleScene extends Phaser.Scene {
       tauntDamageMult: 1,
       venomDps: 0,
       lifesteal: 0,
+      healthBars: 1,
       dead: false,
       rig,
     };
@@ -475,13 +485,25 @@ export class BattleScene extends Phaser.Scene {
     updateUnitFacing(this.hero.rig, facingRight);
   }
 
+  private spawnBoss(boss: BossSpec): void {
+    const u = this.spawnSoldier(boss.unitId, 'enemy', 'front', 'Elite', undefined, true, boss.healthBars >= 3);
+    u.name = boss.name;
+    u.maxHp = Math.round(u.maxHp * boss.strength);
+    u.hp = u.maxHp;
+    u.damage = Math.round(u.damage * boss.strength);
+    u.healthBars = boss.healthBars;
+    this.bossHealthBars.set(u.id, boss.healthBars);
+    u.rig.hpFill.setFillStyle(getHealthBarColor(u.healthBars));
+  }
+
   private spawnSoldier(
     unitId: string,
     side: 'ally' | 'enemy',
     zone: ArmyStack['zone'],
     rank: ArmyStack['rank'] = 'Recruit',
     stackId?: string,
-    isChampion = false
+    isChampion = false,
+    isSuperboss = false
   ): BattleUnit {
     const def = UNITS[unitId] || UNITS['bandit_thug'];
     const mult = getRankMultipliers(rank);
@@ -497,9 +519,10 @@ export class BattleScene extends Phaser.Scene {
     const y = Phaser.Math.Clamp(anchor.y + (Math.random() - 0.5) * 180, MIN_Y, MAX_Y);
 
     const rig = createLayeredUnitRig(this, x, y, {
-      primaryColor: def.primaryColor,
-      secondaryColor: def.secondaryColor,
-      accentColor: def.accentColor,
+      primaryColor: isSuperboss ? '#2b1238' : def.primaryColor,
+      secondaryColor: isSuperboss ? '#120a18' : def.secondaryColor,
+      accentColor: isSuperboss ? '#ffcf4a' : def.accentColor,
+      scale: isSuperboss ? 1.85 : undefined,
       helmetStyle: def.helmetStyle,
       shieldStyle: def.shieldStyle,
       weaponType: def.weaponType,
@@ -557,6 +580,7 @@ export class BattleScene extends Phaser.Scene {
       tauntDamageMult: 1,
       venomDps: def.venomDps ?? 0,
       lifesteal: def.lifesteal ?? 0,
+      healthBars: 1,
       dead: false,
       rig,
     };
@@ -1145,8 +1169,8 @@ export class BattleScene extends Phaser.Scene {
       this.shake(4, 90);
     }
 
-    // Champion Phase 2 rally at 50% HP
-    if (defender.isChampion && !defender.bossPhase2Triggered && defender.hp < defender.maxHp * 0.5 && defender.hp > 0) {
+    // Bosses rage once half of their last health bar is gone
+    if (defender.isChampion && defender.healthBars <= 1 && !defender.bossPhase2Triggered && defender.hp < defender.maxHp * 0.5 && defender.hp > 0) {
       defender.bossPhase2Triggered = true;
       defender.damage = Math.round(defender.damage * 1.25);
       defender.attackSpeed *= 1.2;
@@ -1167,8 +1191,24 @@ export class BattleScene extends Phaser.Scene {
     u.slowMult = speedMult;
   }
 
+  /** The boss fights on with a full new health bar. */
+  private breakHealthBar(u: BattleUnit): void {
+    u.healthBars--;
+    u.hp = u.maxHp;
+    u.poisonTimer = 0;
+    u.burnTimer = 0;
+    u.rig.hpFill.setFillStyle(getHealthBarColor(u.healthBars));
+    this.spawnRingEffect(u.x, u.y, 120, getHealthBarColor(u.healthBars));
+    this.spawnFloatingText(u.x, u.y - 84, u.healthBars > 1 ? `${u.healthBars} health bars left!` : 'Last health bar!', '#ffd24c', 16);
+    this.shake(7, 180);
+  }
+
   private killUnit(u: BattleUnit, byHero: boolean): void {
     if (u.dead) return;
+    if (u.healthBars > 1) {
+      this.breakHealthBar(u);
+      return;
+    }
     u.dead = true;
     u.hp = 0;
 
@@ -1613,7 +1653,6 @@ export class BattleScene extends Phaser.Scene {
   private emitHudSnapshot(): void {
     const h = this.launchData.gameState.hero;
     const activeWpn = h.activeWeaponSet === 'secondary' && h.equipment.secondaryWeapon ? h.equipment.secondaryWeapon : h.equipment.primaryWeapon;
-    const champ = this.units.find((u) => u.isChampion && !u.dead);
     const buffs: { label: string; time: number; color: string }[] = [];
     if (this.hero.poisonTimer > 0) buffs.push({ label: 'Poisoned', time: Math.ceil(this.hero.poisonTimer), color: '#3b8a42' });
     if (this.damageBuffTimer > 0) buffs.push({ label: 'Draught', time: Math.ceil(this.damageBuffTimer), color: '#c46c22' });
@@ -1655,8 +1694,15 @@ export class BattleScene extends Phaser.Scene {
           ? `Stage ${this.launchData.config.stageIndex} / ${this.launchData.config.totalStages}`
           : undefined,
       buffs,
-      championHpPct: champ ? Math.max(0, Math.round((champ.hp / champ.maxHp) * 100)) : undefined,
-      championName: champ?.name,
+      bosses: this.units
+        .filter((u) => u.isChampion && !u.dead)
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          hpPct: Math.max(0, Math.ceil((u.hp / u.maxHp) * 100)),
+          healthBars: u.healthBars,
+          maxHealthBars: this.bossHealthBars.get(u.id) ?? 1,
+        })),
     });
   }
 }

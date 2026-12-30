@@ -50,5 +50,6 @@ export interface BattleUnit {
   lifesteal: number;
   dead: boolean;
   rig: LayeredUnitRig;
+  healthBars: number; // the current one included, only bosses have more than one
   bossPhase2Triggered?: boolean;
 }

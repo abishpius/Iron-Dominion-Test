@@ -513,6 +513,14 @@ export interface WorldArmyToken {
   rewardXp: number;
 }
 
+/** An enemy leader with a health bar on the battle screen. */
+export interface BossSpec {
+  unitId: string;
+  name: string;
+  strength: number; // multiplies the unit's health and damage
+  healthBars: number;
+}
+
 export interface EncounterState {
   id: string;
   title: string;
@@ -522,6 +530,7 @@ export interface EncounterState {
   difficulty: 1 | 2 | 3 | 4 | 5 | 6;
   enemyName: string;
   enemyUnits: { unitId: string; count: number }[];
+  boss?: BossSpec;
   bribeCost: number;
   hireCost?: number;
   hireUnitId?: string;
@@ -547,6 +556,7 @@ export interface BattleConfig {
   arenaRound?: number;
   isChampionDuel?: boolean;
   championUnitId?: string;
+  bosses?: BossSpec[]; // besides the champion
   stageIndex?: number; // for multi-stage siege
   totalStages?: number;
   isSandbox?: boolean;
@@ -583,6 +593,7 @@ export interface BattleSummary {
   nextSiegeStage?: number;
   survivingAllies?: ArmyStack[];
   arenaChampionDefeated?: boolean;
+  livesLeft?: number; // set when the battle cost a life
 }
 
 export interface DebugSettings {
@@ -639,6 +650,7 @@ export interface GameState {
   campaignName: string;
   campaignId: string; // shared by every save of one campaign
   difficulty: DifficultyMode;
+  livesLost?: number; // only counts on Hardcore
   worldMode: WorldActivityMode;
   day: number;
   dayProgressSec?: number; // time counted towards the next day

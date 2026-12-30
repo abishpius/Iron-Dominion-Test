@@ -14,7 +14,8 @@ import {
 } from '../animations/MapIcons';
 import { animateUnitRig, createLayeredUnitRig, LayeredUnitRig, updateUnitFacing } from '../animations/SpriteRenderer';
 import { computeHeroStats } from '../systems/CharacterSystem';
-import { attacksOnContact } from '../systems/SettlementAccess';
+import { attacksOnContact, isHostileSettlement } from '../systems/SettlementAccess';
+import { getViewRect, WORLD_ZOOM } from '../systems/WorldView';
 
 export interface WorldMapCallbacks {
   getState: () => GameState;
@@ -25,14 +26,21 @@ export interface WorldMapCallbacks {
   onTouchEnemyArmy: (tokenId: string) => boolean;
 }
 
-const MAP_W = 1280;
-const MAP_H = 720;
-const ICON = 1 / ICON_SCALE;
-const HERO_SCALE = 0.95;
-const MOUNTED_HERO_SCALE = 0.78;
+const SCREEN_W = 1280;
+const SCREEN_H = 720;
+const MAP_W = SCREEN_W * WORLD_ZOOM;
+const MAP_H = SCREEN_H * WORLD_ZOOM;
+const LABEL_COLOR = '#21160d';
+/** Names of settlements that have closed their gates because their kingdom is at war with the hero. */
+const HOSTILE_LABEL_COLOR = '#c4120a';
+/** Everything on the map grows by this much. It is less than the land does, which makes the world feel larger. */
+const SIZE = 1.6;
+const ICON = SIZE / ICON_SCALE;
+const HERO_SCALE = 0.95 * SIZE;
+const MOUNTED_HERO_SCALE = 0.78 * SIZE;
 /** How close, in map pixels, the hero and an army must be drawn to meet, and how far apart to part again. */
-const TOUCH_DISTANCE = 24;
-const PART_DISTANCE = 34;
+const TOUCH_DISTANCE = 24 * SIZE;
+const PART_DISTANCE = 34 * SIZE;
 
 export class WorldMapScene extends Phaser.Scene {
   private cb!: WorldMapCallbacks;
@@ -51,6 +59,7 @@ export class WorldMapScene extends Phaser.Scene {
     string,
     {
       icon: Phaser.GameObjects.Image;
+      label: Phaser.GameObjects.Text;
       quest: Phaser.GameObjects.Image;
       crown: Phaser.GameObjects.Image;
       glow: Phaser.GameObjects.Ellipse;
@@ -90,9 +99,9 @@ export class WorldMapScene extends Phaser.Scene {
       this.cb.onClickTerrain(nx, ny);
     });
 
-    // Subtle roads connecting settlements
+    // Dotted trails connecting settlements
     const roads = this.add.graphics().setDepth(5);
-    roads.lineStyle(2, 0x5c4228, 0.45);
+    roads.fillStyle(0x5c4228, 0.5);
     const drawn = new Set<string>();
     for (const s of SETTLEMENTS) {
       for (const nid of s.connectedTo) {
@@ -101,7 +110,10 @@ export class WorldMapScene extends Phaser.Scene {
         drawn.add(key);
         const n = SETTLEMENT_MAP[nid];
         if (!n) continue;
-        roads.lineBetween(s.x * MAP_W, s.y * MAP_H, n.x * MAP_W, n.y * MAP_H);
+        const length = Math.hypot((n.x - s.x) * MAP_W, (n.y - s.y) * MAP_H);
+        for (let d = 60; d < length - 60; d += 18) {
+          roads.fillCircle((s.x + ((n.x - s.x) * d) / length) * MAP_W, (s.y + ((n.y - s.y) * d) / length) * MAP_H, 2.6);
+        }
       }
     }
 
@@ -121,14 +133,14 @@ export class WorldMapScene extends Phaser.Scene {
       this.add
         .text(rl.x * MAP_W, rl.y * MAP_H, rl.text, {
           fontFamily: 'Cinzel, Georgia, serif',
-          fontSize: '14px',
+          fontSize: '34px',
           fontStyle: 'bold',
           color: rl.color,
           stroke: '#f5ead0',
-          strokeThickness: 3,
+          strokeThickness: 6,
         })
         .setOrigin(0.5)
-        .setAlpha(0.86)
+        .setAlpha(0.7)
         .setDepth(6);
     }
 
@@ -144,14 +156,14 @@ export class WorldMapScene extends Phaser.Scene {
         .setOrigin(SETTLEMENT_FRAME.x / SETTLEMENT_FRAME.w, SETTLEMENT_FRAME.y / SETTLEMENT_FRAME.h)
         .setScale(ICON)
         .setDepth(20 + s.y);
-      this.add
-        .text(px, py + 23, s.name, {
+      const label = this.add
+        .text(px, py + 23 * SIZE, s.name, {
           fontFamily: 'Cinzel, Georgia, serif',
-          fontSize: s.tier === 'capital' ? '12px' : '10px',
+          fontSize: s.tier === 'capital' ? '20px' : '16px',
           fontStyle: s.tier === 'capital' ? 'bold' : 'normal',
-          color: '#21160d',
+          color: LABEL_COLOR,
           stroke: '#f7ebd1',
-          strokeThickness: 3,
+          strokeThickness: 4,
         })
         .setOrigin(0.5)
         .setDepth(22);
@@ -159,9 +171,9 @@ export class WorldMapScene extends Phaser.Scene {
 
       // Shown once the player has conquered the settlement
       const crown = this.add.image(px, py, crownTexture(this)).setScale(ICON).setDepth(23).setVisible(false);
-      const width = s.tier === 'capital' ? 70 : s.tier === 'fortified' ? 58 : 48;
-      const glow = this.add.ellipse(px, py + 2, width + 10, 26, 0xffe9a0, 0.4).setDepth(18).setVisible(false);
-      const pulse = this.add.ellipse(px, py + 2, width, 18).setStrokeStyle(2.5, 0xf5c84c, 1).setDepth(19).setVisible(false);
+      const width = SIZE * (s.tier === 'capital' ? 70 : s.tier === 'fortified' ? 58 : 48);
+      const glow = this.add.ellipse(px, py + 2, width + 16, 26 * SIZE, 0xffe9a0, 0.4).setDepth(18).setVisible(false);
+      const pulse = this.add.ellipse(px, py + 2, width, 18 * SIZE).setStrokeStyle(4, 0xf5c84c, 1).setDepth(19).setVisible(false);
 
       const reach = s.tier === 'capital' ? 28 : s.tier === 'fortified' ? 23 : 18;
       const height = reach + 8;
@@ -182,7 +194,7 @@ export class WorldMapScene extends Phaser.Scene {
       icon.on('pointerover', () => icon.setScale(ICON * 1.15));
       icon.on('pointerout', () => icon.setScale(ICON));
 
-      this.settlementIcons.set(s.id, { icon, quest, crown, glow, pulse, owner });
+      this.settlementIcons.set(s.id, { icon, label, quest, crown, glow, pulse, owner });
     }
 
     // The player's own hero, as they look in battle
@@ -191,8 +203,8 @@ export class WorldMapScene extends Phaser.Scene {
     // A glow and pulsing ring underfoot, and an arrow overhead, make the hero easy to find
     const glow = [58, 46, 34].map((w) => this.add.ellipse(0, 0, w, w * 0.5, 0xffffff, 0.3));
     this.heroPulse = this.add.ellipse(0, 0, 44, 22).setStrokeStyle(3.5, 0x9b26b6, 1);
-    this.heroGlow = this.add.container(0, 0, [...glow, this.heroPulse]).setDepth(49);
-    this.heroArrow = this.add.graphics().setDepth(51);
+    this.heroGlow = this.add.container(0, 0, [...glow, this.heroPulse]).setDepth(49).setScale(SIZE);
+    this.heroArrow = this.add.graphics().setDepth(51).setScale(SIZE);
     const arrow = [[-4, -15], [4, -15], [4, -8], [9, -8], [0, 2], [-9, -8], [-4, -8]].map(([x, y]) => new Phaser.Math.Vector2(x, y));
     this.heroArrow.lineStyle(5, 0x1c140e, 1).strokePoints(arrow, true, true);
     this.heroArrow.lineStyle(2.5, 0xf5c84c, 1).strokePoints(arrow, true, true);
@@ -204,14 +216,15 @@ export class WorldMapScene extends Phaser.Scene {
     this.lastHeroX = st.playerX * MAP_W;
     this.lastHeroY = st.playerY * MAP_H;
     this.heroSide = this.getHeroSide(st);
+    this.moveCamera(st, 1);
   }
 
   /** How far an army steps aside so it doesn't stand on top of a settlement. */
   private getArmySide(x: number, y: number, current: number): number {
     for (const s of SETTLEMENTS) {
       const dx = x * MAP_W - s.x * MAP_W;
-      const reach = s.tier === 'capital' ? 44 : s.tier === 'fortified' ? 38 : 30;
-      if (Math.abs(dx) >= reach || Math.abs(y - s.y) * MAP_H > 26) continue;
+      const reach = SIZE * (s.tier === 'capital' ? 44 : s.tier === 'fortified' ? 38 : 30);
+      if (Math.abs(dx) >= reach || Math.abs(y - s.y) * MAP_H > 26 * SIZE) continue;
       // The hero stands on the left, so armies prefer the right
       const right = current !== 0 ? current > 0 : dx > -reach / 2;
       return (right ? reach : -reach) - dx;
@@ -237,9 +250,17 @@ export class WorldMapScene extends Phaser.Scene {
     this.justArrived = false;
   }
 
+  /** Keeps the hero in the middle of the screen, except near the edges of the world. */
+  private moveCamera(st: GameState, amount: number): void {
+    const cam = this.cameras.main;
+    const view = getViewRect(st.playerX, st.playerY);
+    cam.scrollX += (view.x * MAP_W - cam.scrollX) * amount;
+    cam.scrollY += (view.y * MAP_H - cam.scrollY) * amount;
+  }
+
   private getHeroSide(st: GameState): number {
-    const at = SETTLEMENTS.find((s) => Math.hypot((s.x - st.playerX) * MAP_W, (s.y - st.playerY) * MAP_H) < 12);
-    return !at ? 0 : at.tier === 'capital' ? -46 : at.tier === 'fortified' ? -40 : -36;
+    const at = SETTLEMENTS.find((s) => Math.hypot((s.x - st.playerX) * MAP_W, (s.y - st.playerY) * MAP_H) < 12 * SIZE);
+    return !at ? 0 : SIZE * (at.tier === 'capital' ? -46 : at.tier === 'fortified' ? -40 : -36);
   }
 
   update(_t: number, dtMs: number): void {
@@ -253,23 +274,25 @@ export class WorldMapScene extends Phaser.Scene {
     this.lastHeroX = hx;
     if (Math.abs(moved) > 0.01) updateUnitFacing(this.hero, moved > 0);
     const moving = hy !== this.lastHeroY || moved !== 0;
-    if (Math.hypot(moved, hy - this.lastHeroY) > 40) this.justArrived = true; // another save was loaded
+    const jumped = Math.hypot(moved, hy - this.lastHeroY) > 150; // another save was loaded
+    if (jumped) this.justArrived = true;
+    this.moveCamera(st, jumped ? 1 : Math.min(1, dtMs / 160));
     this.lastHeroY = hy;
     this.heroSide += (this.getHeroSide(st) - this.heroSide) * Math.min(1, dtMs / 120);
     const heroX = hx + this.heroSide;
     this.hero.container.setPosition(heroX, hy);
-    this.heroGlow.setPosition(heroX, hy + (this.heroMounted ? 9 : 3));
+    this.heroGlow.setPosition(heroX, hy + SIZE * (this.heroMounted ? 9 : 3));
     const pulse = (this.simT * 0.7) % 1;
     this.heroPulse.setScale(0.7 + pulse * 1.1).setAlpha(1 - pulse);
-    this.heroArrow.setPosition(heroX, hy - (this.heroMounted ? 60 : 54) - Math.abs(Math.sin(this.simT * 3.5)) * 6);
+    this.heroArrow.setPosition(heroX, hy - SIZE * ((this.heroMounted ? 60 : 54) + Math.abs(Math.sin(this.simT * 3.5)) * 6));
     animateUnitRig(this.hero, this.simT, moving, this.heroMounted, 0, false);
 
     // Draw travel destination line
     this.travelLine.clear();
     if (st.travelTargetX !== null && st.travelTargetY !== null) {
-      this.travelLine.lineStyle(3, 0x9f2b1c, 0.8);
+      this.travelLine.lineStyle(5, 0x9f2b1c, 0.8);
       this.travelLine.lineBetween(hx, hy, st.travelTargetX * MAP_W, st.travelTargetY * MAP_H);
-      this.travelLine.strokeCircle(st.travelTargetX * MAP_W, st.travelTargetY * MAP_H, 10);
+      this.travelLine.strokeCircle(st.travelTargetX * MAP_W, st.travelTargetY * MAP_H, 18);
     }
 
     // Sync settlement ownership colors
@@ -281,6 +304,8 @@ export class WorldMapScene extends Phaser.Scene {
         m.owner = owner;
         m.icon.setTexture(settlementTexture(this, s, owner));
       }
+      const labelColor = isHostileSettlement(st, s.id) ? HOSTILE_LABEL_COLOR : LABEL_COLOR;
+      if (m.label.style.color !== labelColor) m.label.setColor(labelColor);
       // Mark where active quests lead
       const hasQuestHere = st.quests.some(
         (q) =>
@@ -288,7 +313,7 @@ export class WorldMapScene extends Phaser.Scene {
           (q.status === 'ready' && q.giverSettlementId === s.id)
       );
       m.quest.setVisible(hasQuestHere);
-      const top = m.icon.y - (s.tier === 'capital' ? 56 : s.tier === 'fortified' ? 46 : s.tier === 'village' ? 25 : 36);
+      const top = m.icon.y - SIZE * (s.tier === 'capital' ? 56 : s.tier === 'fortified' ? 46 : s.tier === 'village' ? 25 : 36);
       const conquered = owner === 'player';
       m.crown.setVisible(conquered);
       m.glow.setVisible(conquered);
@@ -299,7 +324,7 @@ export class WorldMapScene extends Phaser.Scene {
         m.crown.y = top + Math.sin(this.simT * 2 + s.x * 40) * 1.5;
         m.pulse.setScale(0.9 + phase * 0.6).setAlpha(1 - phase);
       }
-      m.quest.y = top - (conquered ? 16 : 0) + Math.sin(this.simT * 4) * 2;
+      m.quest.y = top - (conquered ? 16 * SIZE : 0) + Math.sin(this.simT * 4) * 2;
     }
 
     // Sync moving world army tokens

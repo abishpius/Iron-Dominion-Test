@@ -1,4 +1,5 @@
 import React from 'react';
+import { getArmyCapacity } from '../game/systems/ArmySystem';
 import { Plus } from 'lucide-react';
 import { WorldMapButton } from './WorldMapButton';
 import { AttributeKey, GameState, WeaponType } from '../data/types';
@@ -149,7 +150,7 @@ export const CharacterPanel: React.FC<CharacterPanelProps> = ({
                 ['Dodge Chance', `${Math.round(stats.dodgeChance * 100)}%`],
                 ['Move Speed', `${stats.moveSpeed} px/s`],
                 ['Life Steal', `${Math.round(stats.lifesteal * 100)}%`],
-                ['Army Capacity', `${stats.armyCapacity}`],
+                ['Army Capacity', getArmyCapacity(state) < stats.armyCapacity ? `${getArmyCapacity(state)} (Maximum)` : `${stats.armyCapacity}`],
                 ['Total Kills', `${h.kills}`],
               ] as const).map(([label, value]) => (
                 <div key={label} className="flex justify-between border-b border-[#d0be97] pb-1 last:border-0">

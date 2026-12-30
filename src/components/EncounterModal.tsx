@@ -1,5 +1,5 @@
 import React from 'react';
-import { Coins, Swords, Shield } from 'lucide-react';
+import { Coins, Skull, Swords, Shield } from 'lucide-react';
 import { EncounterState, GameState } from '../data/types';
 import { UNITS } from '../data/units';
 import { getArmyCapacity, getUsedCapacity } from '../game/systems/ArmySystem';
@@ -53,6 +53,16 @@ export const EncounterModal: React.FC<EncounterModalProps> = ({
             <div className="font-bold">Observed Forces:</div>
             <div className="font-mono text-[#5c462e]">
               {encounter.enemyUnits.map((g) => `${g.count}× ${UNITS[g.unitId]?.name || g.unitId}`).join(' · ')}
+            </div>
+          </div>
+        )}
+
+        {encounter.boss && (
+          <div role="alert" className="border-2 border-[#9f2b1c] bg-[#ecc9b8] p-3 text-xs text-[#6d1a10] flex items-start gap-2">
+            <Skull className="w-5 h-5 shrink-0" />
+            <div>
+              <div className="text-sm font-bold">Boss: {encounter.boss.name}</div>
+              A deadly boss with {encounter.boss.healthBars} health bars leads this band. Winning pays double.
             </div>
           </div>
         )}

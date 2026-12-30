@@ -1,3 +1,4 @@
+import { capArmyCapacity } from './DifficultySystem';
 import { ArmyStack, FormationPreset, FormationZone, GameState, VeterancyRank } from '../../data/types';
 import { UNITS } from '../../data/units';
 import { computeHeroStats } from './CharacterSystem';
@@ -24,7 +25,7 @@ export function getRankMultipliers(rank: VeterancyRank) {
 
 export function getArmyCapacity(state: GameState): number {
   if (state.debug.unlimitedArmyCap) return 999;
-  return computeHeroStats(state.hero).armyCapacity;
+  return capArmyCapacity(computeHeroStats(state.hero).armyCapacity, state.difficulty);
 }
 
 export function getUsedCapacity(army: ArmyStack[]): number {

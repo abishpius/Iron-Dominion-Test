@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ChevronRight, Coins, Crown, MapPin } from 'lucide-react';
+import { countSoldiers } from '../game/systems/DifficultySystem';
 import { StarRating } from './StarRating';
 import { WorldMapButton } from './WorldMapButton';
 import { FactionId, GameState, SettlementDef } from '../data/types';
@@ -168,7 +169,7 @@ export const KingdomPanel: React.FC<KingdomPanelProps> = ({
                         ) : (
                           <div className="text-[#5c462e]">
                             <div>{owner.name}</div>
-                            <div>{st.garrison.reduce((sum, g) => sum + g.count, 0)} defenders</div>
+                            <div>{countSoldiers(st.garrison, state.difficulty)} defenders</div>
                           </div>
                         )}
                       </div>

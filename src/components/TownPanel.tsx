@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowLeft, Crown, Shield, Swords, Coins, Sparkles } from 'lucide-react';
+import { countSoldiers } from '../game/systems/DifficultySystem';
 import {
   BuildingType,
   EquipmentItem,
@@ -207,7 +208,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
               <div className="space-y-1">
                 <p className="text-sm text-[#38291b]">{settlement.description}</p>
                 <div className="text-xs text-[#694c2c]">
-                  Garrison: {st.garrison.reduce((a, b) => a + b.count, 0)} defenders · Conquest Reward: {settlement.conquestGold.toLocaleString()}g, {settlement.conquestXp} XP
+                  Garrison: {st.owner === 'player' ? st.garrison.reduce((a, b) => a + b.count, 0) : countSoldiers(st.garrison, state.difficulty)} defenders · Conquest Reward: {settlement.conquestGold.toLocaleString()}g, {settlement.conquestXp} XP
                 </div>
               </div>
               {st.owner === 'player' && (

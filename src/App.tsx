@@ -69,11 +69,12 @@ import {
 } from './game/systems/ConquestSystem';
 import { getKingdomAt } from './game/systems/KingdomRegions';
 import type { KingdomId } from './game/audio/music/songs';
-import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
+import { getAssaultBosses } from './game/systems/Bosses';
+import { canChangeDifficulty, getDefeatGoldLoss, getEnemyForce, getLivesLeft } from './game/systems/DifficultySystem';
 import { canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
 import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
-import { autoSave, listSaves, loadGame, saveGame } from './persistence/saveDb';
+import { autoSave, getFreeSaveSlots, listSaves, loadGame, SAVE_SLOT_LIMIT, saveLostLife } from './persistence/saveDb';
 import { loadPreferences, savePreferences } from './persistence/preferences';
 
 import { GameErrorBoundary } from './components/GameErrorBoundary';
@@ -97,6 +98,8 @@ import { BattleResultsModal } from './components/BattleResultsModal';
 import { EncounterModal } from './components/EncounterModal';
 import { PreBattleModal } from './components/PreBattleModal';
 import { VictoryModal } from './components/VictoryModal';
+import { WorldOverview } from './components/WorldOverview';
+import { ENTER_DISTANCE, RIDE_SPEED, WALK_SPEED } from './game/systems/WorldView';
 
 function IronAndDominionApp() {
   const [screen, setScreen] = useState<ScreenMode>('TITLE');
@@ -113,6 +116,7 @@ function IronAndDominionApp() {
   const [prefs, setPrefs] = useState<GamePreferences>(() => loadPreferences());
   const [hasSaves, setHasSaves] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('');
   const [activeBuilding, setActiveBuilding] = useState<BuildingType>('town_hall');
   const [preBattleSettlementId, setPreBattleSettlementId] = useState<string | null>(null);
   const [activeBattleConfig, setActiveBattleConfig] = useState<BattleConfig | null>(null);
@@ -199,7 +203,7 @@ function IronAndDominionApp() {
       difficulty: tok.difficulty,
       enemyFaction: tok.faction,
       enemyName: tok.name,
-      enemyUnits: tok.units,
+      enemyUnits: getEnemyForce(tok.units, stateRef.current!.difficulty),
       encounterId: tok.id,
       rewardGold: tok.rewardGold,
       rewardXp: tok.rewardXp,
@@ -295,6 +299,7 @@ function IronAndDominionApp() {
     let goldEarned = 0;
     let levelUps = 0;
     let settlementConquered: string | undefined;
+    let livesLeft: number | undefined;
     const questUpdates: string[] = [];
     let lootResult = { items: [] as EquipmentItem[], runes: [] as string[], iron: 0, crystals: 0 };
 
@@ -375,14 +380,21 @@ function IronAndDominionApp() {
         goldEarned = -Math.round(next.gold * getDefeatGoldLoss(next.difficulty));
         next.gold = Math.max(0, next.gold + goldEarned);
       }
-      if (next.difficulty === 'hardcore' && !res.retreated) {
-        showToast('Hardcore defeat! Your war chest was plundered.');
+      // Arena bouts are not to the death
+      if (getLivesLeft(next) !== null && !res.retreated && cfg.battleType !== 'arena_duel') {
+        next.livesLost = (next.livesLost ?? 0) + 1;
+        livesLeft = getLivesLeft(next) ?? undefined;
       }
     }
 
     setGameState(next);
+    stateRef.current = next; // at once, so hiding the app can't bring back a save that is about to be deleted
     // Auto-save after battle
-    autoSave(next).then(() => setHasSaves(true)).catch(() => {});
+    (async () => {
+      if (livesLeft !== undefined) await saveLostLife(next);
+      if (livesLeft !== 0) await autoSave(next);
+      setHasSaves((await listSaves()).length > 0);
+    })().catch(() => {});
 
     setBattleSummary({
       victory: res.victory,
@@ -404,6 +416,7 @@ function IronAndDominionApp() {
       questUpdates,
       settlementConquered,
       levelUps,
+      livesLeft,
     });
   }, [showToast]);
 
@@ -438,40 +451,8 @@ function IronAndDominionApp() {
     if (activeTab === 'world') {
       game.scene.add('WorldMapScene', WorldMapScene, true, {
         getState: () => stateRef.current!,
-        onSelectSettlement: (sid: string) => {
-          const cur = stateRef.current;
-          const def = SETTLEMENT_MAP[sid];
-          if (!cur || !def) return;
-          const dist = Math.hypot(def.x - cur.playerX, def.y - cur.playerY);
-          if (dist < 0.045) {
-            enterSettlement(sid);
-          } else {
-            setGameState((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    travelTargetX: def.x,
-                    travelTargetY: def.y,
-                    travelTargetSettlementId: sid,
-                    travelEtaSec: Math.max(1, Math.round(dist * 18)),
-                  }
-                : prev
-            );
-          }
-        },
-        onClickTerrain: (nx: number, ny: number) => {
-          setGameState((prev) => {
-            if (!prev) return prev;
-            const dist = Math.hypot(nx - prev.playerX, ny - prev.playerY);
-            return {
-              ...prev,
-              travelTargetX: nx,
-              travelTargetY: ny,
-              travelTargetSettlementId: null,
-              travelEtaSec: Math.max(1, Math.round(dist * 18)),
-            };
-          });
-        },
+        onSelectSettlement: selectSettlement,
+        onClickTerrain: travelToPlace,
         onClickEnemyArmy: fightArmy,
         onTouchEnemyArmy: (tokenId: string) => {
           const cur = stateRef.current;
@@ -553,6 +534,39 @@ function IronAndDominionApp() {
     setActiveTab('town');
   }, [showToast]);
 
+  // Step inside a settlement the hero is standing at, or set out for it
+  const selectSettlement = useCallback((sid: string) => {
+    const cur = stateRef.current;
+    const def = SETTLEMENT_MAP[sid];
+    if (!cur || !def) return;
+    const dist = Math.hypot(def.x - cur.playerX, def.y - cur.playerY);
+    if (dist < ENTER_DISTANCE) {
+      enterSettlement(sid);
+      return;
+    }
+    setGameState((prev) =>
+      prev
+        ? { ...prev, travelTargetX: def.x, travelTargetY: def.y, travelTargetSettlementId: sid, travelEtaSec: Math.max(1, Math.round(dist / WALK_SPEED)) }
+        : prev
+    );
+  }, [enterSettlement]);
+
+  const travelToPlace = useCallback((x: number, y: number) => {
+    const nx = Math.max(0.06, Math.min(0.94, x));
+    const ny = Math.max(0.08, Math.min(0.92, y));
+    setGameState((prev) =>
+      prev
+        ? {
+            ...prev,
+            travelTargetX: nx,
+            travelTargetY: ny,
+            travelTargetSettlementId: null,
+            travelEtaSec: Math.max(1, Math.round(Math.hypot(nx - prev.playerX, ny - prev.playerY) / WALK_SPEED)),
+          }
+        : prev
+    );
+  }, []);
+
   // World map real-time travel (WASD/Arrows + click-to-move) & living-world tick
   useEffect(() => {
     if (screen !== 'GAME' || activeTab !== 'world') return;
@@ -583,7 +597,7 @@ function IronAndDominionApp() {
             ? s
             : best
         );
-        if (Math.hypot(near.x - cur.playerX, near.y - cur.playerY) < 0.055) {
+        if (Math.hypot(near.x - cur.playerX, near.y - cur.playerY) < ENTER_DISTANCE) {
           enterSettlement(near.id);
         }
       }
@@ -606,7 +620,7 @@ function IronAndDominionApp() {
       const cur = stateRef.current;
 
       if (cur && !cur.activeEncounter && !gateRef.current) {
-        const travelSpeed = cur.hero.isMounted && cur.hero.equipment.mount ? 0.085 : 0.06;
+        const travelSpeed = cur.hero.isMounted && cur.hero.equipment.mount ? RIDE_SPEED : WALK_SPEED;
 
         let kx = 0;
         let ky = 0;
@@ -626,7 +640,7 @@ function IronAndDominionApp() {
 
           travelEncounterCooldown.current += dt;
           let triggeredEncounter: GameState['activeEncounter'] = null;
-          if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 1.9 * dt) {
+          if (travelEncounterCooldown.current > 6.3 && !cur.debug.disableEncounters && Math.random() < 1.27 * dt) {
             travelEncounterCooldown.current = 0;
             triggeredEncounter = rollTravelEncounter(cur);
             if (triggeredEncounter) heldKeys.clear();
@@ -653,7 +667,8 @@ function IronAndDominionApp() {
           const dy = cur.travelTargetY! - cur.playerY;
           const dist = Math.hypot(dx, dy);
 
-          if (dist < 0.012) {
+          // Settlements are entered at the gates, anywhere else is walked to exactly
+          if (dist < (cur.travelTargetSettlementId ? 0.012 : travelSpeed * dt)) {
             const arriveSid = cur.travelTargetSettlementId;
             if (arriveSid) {
               enterSettlement(arriveSid);
@@ -665,7 +680,7 @@ function IronAndDominionApp() {
           } else {
             travelEncounterCooldown.current += dt;
             let triggeredEncounter: GameState['activeEncounter'] = null;
-            if (travelEncounterCooldown.current > 4.2 && !cur.debug.disableEncounters && Math.random() < 1.9 * dt) {
+            if (travelEncounterCooldown.current > 6.3 && !cur.debug.disableEncounters && Math.random() < 1.27 * dt) {
               travelEncounterCooldown.current = 0;
               triggeredEncounter = rollTravelEncounter(cur);
             }
@@ -711,15 +726,24 @@ function IronAndDominionApp() {
     };
   }, [screen, activeTab, enterSettlement]);
 
+  // Every campaign needs a save slot. Without one, open the saves so the player can free one up
+  const hasRoomForCampaign = async () => {
+    if (getFreeSaveSlots(await listSaves()) > 0) return true;
+    setSaveNotice(`All ${SAVE_SLOT_LIMIT} save slots are in use. Delete a save to start a new campaign.`);
+    setShowSaveModal(true);
+    return false;
+  };
+
   // Start campaign handler
-  const handleStartCampaign = (params: Parameters<typeof createNewGameState>[0]) => {
+  const handleStartCampaign = async (params: Parameters<typeof createNewGameState>[0]) => {
+    if (!(await hasRoomForCampaign())) return;
     const fresh = createNewGameState(params);
     isTitleSandbox.current = false;
     setVictoryDismissed(false);
     setGameState(fresh);
     setScreen('GAME');
     setActiveTab('world');
-    saveGame(fresh.saveSlotId, fresh.campaignName, fresh).then(() => setHasSaves(true)).catch(() => {});
+    autoSave(fresh).then(() => setHasSaves(true)).catch(() => {});
     SoundEngine.unlock();
     SoundEngine.playVictory();
     showToast(`Welcome, ${fresh.hero.name}! Click a settlement to explore or fight.`);
@@ -794,7 +818,8 @@ function IronAndDominionApp() {
     const totalStages = def.tier === 'capital' ? 3 : def.tier === 'fortified' ? 2 : 1;
     const isSiege = totalStages > 1 || def.tier === 'fortified' || def.tier === 'capital';
 
-    const stageEnemyUnits = st.garrison.map((g) => ({
+    const { championUnitId, bosses } = getAssaultBosses(def, stage, totalStages, cur.difficulty);
+    const stageEnemyUnits = getEnemyForce(st.garrison, cur.difficulty).map((g) => ({
       unitId: g.unitId,
       count: Math.max(1, Math.ceil(g.count / totalStages)),
     }));
@@ -809,7 +834,8 @@ function IronAndDominionApp() {
       enemyName: `${def.name} Garrison`,
       enemyUnits: stageEnemyUnits,
       settlementId: sid,
-      championUnitId: stage === totalStages ? def.championId : undefined,
+      championUnitId,
+      bosses,
       stageIndex: stage,
       totalStages,
       alliedUnitsOverride: carriedArmy,
@@ -841,6 +867,11 @@ function IronAndDominionApp() {
     setGameState((p) => (p ? { ...p, currentSettlementId: null } : p));
     setActiveTab('world');
   };
+  const nearest =
+    gameState &&
+    SETTLEMENTS.reduce((best, s) =>
+      Math.hypot(s.x - gameState.playerX, s.y - gameState.playerY) < Math.hypot(best.x - gameState.playerX, best.y - gameState.playerY) ? s : best
+    );
   /** Shows the world map with the hero on their way to a settlement. */
   const marchTo = (sid: string) => {
     const def = SETTLEMENT_MAP[sid];
@@ -862,7 +893,9 @@ function IronAndDominionApp() {
         {screen === 'TITLE' && (
           <TitleScreen
             hasSaves={hasSaves}
-            onNewGame={() => setScreen('CHAR_CREATE')}
+            onNewGame={async () => {
+              if (await hasRoomForCampaign()) setScreen('CHAR_CREATE');
+            }}
             onContinue={handleContinue}
             onOpenLoad={() => setShowSaveModal(true)}
             onOpenSandbox={handleTitleSandbox}
@@ -893,10 +926,13 @@ function IronAndDominionApp() {
 
               {/* World Map Subtle Floating Controls */}
               {activeTab === 'world' && (
+                <WorldOverview state={gameState} onSelectSettlement={selectSettlement} onSelectPlace={travelToPlace} />
+              )}
+              {activeTab === 'world' && nearest && (
                 <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 z-20">
                   <div className="pointer-events-auto timber-panel px-4 py-2 text-xs flex items-center gap-3">
                     <span className="text-[#f0cb75] font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-                      WASD to move · Click any settlement to travel &amp; enter
+                      WASD or click to travel · M opens the map
                     </span>
                     {gameState.travelTargetX !== null && (
                       <span className="font-mono text-[#e8dcc2]">
@@ -905,19 +941,8 @@ function IronAndDominionApp() {
                     )}
                   </div>
                   <div className="pointer-events-auto flex items-center gap-2">
-                    <button
-                      onClick={() => {
-                        const near = SETTLEMENTS.reduce((best, s) =>
-                          Math.hypot(s.x - gameState.playerX, s.y - gameState.playerY) <
-                          Math.hypot(best.x - gameState.playerX, best.y - gameState.playerY)
-                            ? s
-                            : best
-                        );
-                        enterSettlement(near.id);
-                      }}
-                      className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer"
-                    >
-                      Enter Nearest Town
+                    <button onClick={() => selectSettlement(nearest.id)} className="btn-gold px-4 py-2 text-xs font-bold cursor-pointer">
+                      {Math.hypot(nearest.x - gameState.playerX, nearest.y - gameState.playerY) < ENTER_DISTANCE ? 'Enter' : 'Travel to'} {nearest.name}
                     </button>
                   </div>
                 </div>
@@ -1384,7 +1409,7 @@ function IronAndDominionApp() {
                       difficulty: q.difficulty,
                       enemyFaction: 'bandits',
                       enemyName: stage.enemyName || 'Outlaws',
-                      enemyUnits: stage.enemyUnits,
+                      enemyUnits: getEnemyForce(stage.enemyUnits, gameState.difficulty),
                       questId: q.id,
                     });
                   }}
@@ -1425,7 +1450,7 @@ function IronAndDominionApp() {
                     setGameState((p) => (p ? { ...p, debug: { ...p.debug, enabled } } : p))
                   }
                   onSetDifficulty={(difficulty) =>
-                    setGameState((p) => (p ? { ...p, difficulty } : p))
+                    setGameState((p) => (p && canChangeDifficulty(p.difficulty, difficulty) ? { ...p, difficulty } : p))
                   }
                   onSetWorldMode={(worldMode) =>
                     setGameState((p) => (p ? { ...p, worldMode } : p))
@@ -1603,6 +1628,7 @@ function IronAndDominionApp() {
                     enemyFaction: enc.faction,
                     enemyName: enc.enemyName,
                     enemyUnits: enc.enemyUnits,
+                    bosses: enc.boss ? [enc.boss] : undefined,
                     rewardGold: enc.rewardGold,
                     rewardXp: enc.rewardXp,
                   });
@@ -1666,7 +1692,12 @@ function IronAndDominionApp() {
                   setBattleSummary(null);
                   setBattleHud(null);
                   setActiveBattleConfig(null);
-                  if (sandboxReturnToTitle) {
+                  if (battleSummary.livesLeft === 0) {
+                    destroyPhaser();
+                    SoundEngine.stopMusic();
+                    setScreen('TITLE');
+                    setGameState(null);
+                  } else if (sandboxReturnToTitle) {
                     setSandboxReturnToTitle(false);
                     setScreen('TITLE');
                   } else if (gameState.currentSettlementId) {
@@ -1686,7 +1717,7 @@ function IronAndDominionApp() {
                   setVictoryDismissed(false);
                   setGameState(ngState);
                   setActiveTab('world');
-                  saveGame(ngState.saveSlotId, ngState.campaignName, ngState).then(() => setHasSaves(true)).catch(() => {});
+                  autoSave(ngState).then(() => setHasSaves(true)).catch(() => {});
                   SoundEngine.playVictory();
                   showToast(`New Game+${ngState.newGamePlus} begun! Enemies & troop costs scaled up.`);
                 }}
@@ -1708,7 +1739,12 @@ function IronAndDominionApp() {
         {showSaveModal && (
           <SaveLoadModal
             currentState={screen === 'GAME' ? gameState : null}
-            onClose={() => setShowSaveModal(false)}
+            notice={saveNotice}
+            onClose={() => {
+              setShowSaveModal(false);
+              setSaveNotice('');
+              listSaves().then((list) => setHasSaves(list.length > 0)).catch(() => {});
+            }}
             onLoaded={(loaded) => {
               setVictoryDismissed(false);
               isTitleSandbox.current = false;

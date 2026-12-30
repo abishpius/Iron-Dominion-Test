@@ -14,7 +14,7 @@ import {
   isWorldConquered,
   transferSettlementOwnership,
 } from '../game/systems/ConquestSystem';
-import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, spendGold } from '../game/systems/EconomySystem';
+import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, getShopPrice, spendGold } from '../game/systems/EconomySystem';
 import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
@@ -600,6 +600,21 @@ test('Every hero has their own battle model', () => {
   // Read as text: the module needs Phaser, which only loads in a browser
   const source = readFileSync(new URL('../game/animations/HeroModels.ts', import.meta.url), 'utf8');
   for (const a of HERO_ARCHETYPES) assert.match(source, new RegExp(`^  ${a.id}: \\{`, 'm'));
+});
+
+test('Shops outside the home kingdom add a tax until conquered', () => {
+  const state = createNewGameState({
+    heroName: 'Tester',
+    archetypeId: 'knight_commander',
+    appearance: { gender: 'male', skinTone: '#e0b48d', hairColor: '#52341f', hairStyle: 'short', cloakColor: '#9f2b1c', custom: false },
+    difficulty: 'normal',
+    worldMode: 'classic',
+  });
+  assert.equal(getShopPrice(200, state, 'oakford'), 200);
+  assert.equal(getShopPrice(200, state, 'willowrest'), 250);
+  assert.equal(getShopPrice(200, state, 'westmill'), 250);
+  assert.equal(getShopPrice(200, transferSettlementOwnership(state, 'willowrest', 'player', false), 'willowrest'), 100);
+  assert.equal(getShopPrice(200, { ...state, debug: { ...state.debug, freePurchases: true } }, 'willowrest'), 0);
 });
 
 test('Bandits and enemy kingdoms attack on contact, other patrols do not', () => {

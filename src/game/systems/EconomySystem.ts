@@ -57,6 +57,20 @@ export function applyTownDiscount(
   return Math.max(0, Math.round(baseCost * getTownPriceMultiplier(state, settlementId)));
 }
 
+/** Extra charged on goods bought outside the hero's own kingdom. */
+export const FOREIGN_SHOP_TAX = 0.25;
+
+export function getShopTaxRate(state: GameState, settlementId: string): number {
+  const owner = state.settlements[settlementId]?.owner;
+  return !owner || owner === 'player' || owner === state.hero.faction ? 0 : FOREIGN_SHOP_TAX;
+}
+
+/** What a shop charges for goods, including the conquered discount or the foreign tax. */
+export function getShopPrice(baseCost: number, state: GameState, settlementId: string): number {
+  const price = applyTownDiscount(baseCost, state, settlementId, state.debug.freePurchases);
+  return Math.round(price * (1 + getShopTaxRate(state, settlementId)));
+}
+
 export function applyMaterialDiscount(
   baseAmount: number,
   state: GameState,

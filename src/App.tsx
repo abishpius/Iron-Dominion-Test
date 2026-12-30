@@ -49,6 +49,7 @@ import {
 import {
   applyMaterialDiscount,
   applyTownDiscount,
+  getShopPrice,
   canAfford,
   spendGold,
 } from './game/systems/EconomySystem';
@@ -959,7 +960,7 @@ function IronAndDominionApp() {
                     onBuyItem={(tpl) => {
                       setGameState((p) => {
                         if (!p) return p;
-                        const cost = applyTownDiscount(tpl.value, p, currentSettlement.id, p.debug.freePurchases);
+                        const cost = getShopPrice(tpl.value, p, currentSettlement.id);
                         if (!canAfford(p, cost)) return p;
                         const paid = spendGold(p, cost);
                         return { ...paid, inventory: [...paid.inventory, createItemInstance(tpl.templateId)] };
@@ -968,6 +969,8 @@ function IronAndDominionApp() {
                       showToast(`Purchased ${tpl.name}`);
                     }}
                     onSellItem={(itemId) => {
+                      const sold = gameState.inventory.find((x) => x.id === itemId);
+                      if (!sold || sold.locked) return;
                       setGameState((p) => {
                         if (!p) return p;
                         const it = p.inventory.find((x) => x.id === itemId);
@@ -979,13 +982,14 @@ function IronAndDominionApp() {
                         };
                       });
                       SoundEngine.playCoin();
+                      showToast(`Sold ${sold.name} for ${getItemSellValue(sold)}g`);
                     }}
                     onBuyConsumable={(cid) => {
                       const c = CONSUMABLES[cid];
                       if (!c) return;
                       setGameState((p) => {
                         if (!p) return p;
-                        const cost = applyTownDiscount(c.cost, p, currentSettlement.id, p.debug.freePurchases);
+                        const cost = getShopPrice(c.cost, p, currentSettlement.id);
                         if (!canAfford(p, cost)) return p;
                         const paid = spendGold(p, cost);
                         const h = { ...paid.hero };
@@ -1074,7 +1078,7 @@ function IronAndDominionApp() {
                       if (!r) return;
                       setGameState((p) => {
                         if (!p) return p;
-                        const goldCost = applyTownDiscount(r.price, p, currentSettlement.id, p.debug.freePurchases);
+                        const goldCost = getShopPrice(r.price, p, currentSettlement.id);
                         const crystalCost = applyMaterialDiscount(r.crystalCost, p, currentSettlement.id, p.debug.freePurchases);
                         if (!canAfford(p, goldCost)) return p;
                         if (!p.debug.freePurchases && p.crystals < crystalCost) return p;

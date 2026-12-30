@@ -28,6 +28,8 @@ import {
   canAfford,
   formatGold,
   getSettlementDailyIncome,
+  getShopPrice,
+  getShopTaxRate,
   isConqueredTown,
 } from '../game/systems/EconomySystem';
 import { getNgPlusTroopCostMult } from '../game/systems/ConquestSystem';
@@ -86,6 +88,10 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
   const barracksOpen = canUseBarracks(state, settlement.id);
   const isForeign = isForeignKingdom(state, settlement.id);
   const recruitRank = getRankForXp(getRecruitStartingXp(state, settlement.id));
+  const [shopMode, setShopMode] = useState<'buy' | 'sell'>('buy');
+  const isGearShop = activeBuilding === 'weaponsmith' || activeBuilding === 'armorer' || activeBuilding === 'stable';
+  const taxRate = getShopTaxRate(state, settlement.id);
+  const taxPercent = Math.round(taxRate * 100);
   const [selectedSmithItem, setSelectedSmithItem] = useState<string>('');
   const [selectedRune, setSelectedRune] = useState<string>(RUNE_LIST[0].id);
 
@@ -384,10 +390,36 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
           </div>
         )}
 
-        {(activeBuilding === 'weaponsmith' || activeBuilding === 'armorer' || activeBuilding === 'stable') && (
+        {isGearShop && (
+          <div className="flex" role="group" aria-label="Buy or sell">
+            {(['buy', 'sell'] as const).map((mode) => (
+              <button
+                key={mode}
+                onClick={() => setShopMode(mode)}
+                aria-pressed={shopMode === mode}
+                className={`flex-1 sm:flex-none sm:w-40 px-4 py-2 text-sm font-bold border cursor-pointer ${
+                  shopMode === mode
+                    ? 'bg-[#2e2217] text-[#f5e6c5] border-[#c99636]'
+                    : 'bg-[#efe4cb] text-[#3b2c1d] border-[#967e57] hover:bg-[#e5d5b1]'
+                }`}
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                {mode === 'buy' ? 'Buy' : `Sell (${state.inventory.length})`}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {taxRate > 0 && ((isGearShop && shopMode === 'buy') || activeBuilding === 'apothecary') && (
+          <p className="text-xs text-[#7a3f1a]">
+            Prices include a <strong>{taxPercent}% foreign tax</strong>. There is no tax in your home kingdom or in settlements you conquer.
+          </p>
+        )}
+
+        {isGearShop && shopMode === 'buy' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {(activeBuilding === 'weaponsmith' ? weaponsList : activeBuilding === 'armorer' ? armorList : mountsList).map((it) => {
-              const cost = applyTownDiscount(it.value, state, settlement.id, state.debug.freePurchases);
+              const cost = getShopPrice(it.value, state, settlement.id);
               return (
                 <div key={it.templateId} className="parchment-inset p-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -422,6 +454,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
             <div className="flex items-center justify-between text-xs font-mono text-[#4a3824]">
               <span>Materials: <strong>{state.iron} Fe</strong> · <strong>{state.crystals} Cr</strong></span>
               {conquered && <span className="text-[#2e6b3f] font-bold font-sans">50% conquered discount applied</span>}
+              {taxRate > 0 && <span className="text-[#7a3f1a] font-sans">Rune prices include a {taxPercent}% foreign tax</span>}
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -455,7 +488,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
                   gold: applyTownDiscount(baseRefCost.gold, state, settlement.id, state.debug.freePurchases),
                   iron: applyMaterialDiscount(baseRefCost.iron, state, settlement.id, state.debug.freePurchases),
                 };
-                const runeGold = applyTownDiscount(RUNES[selectedRune].price, state, settlement.id, state.debug.freePurchases);
+                const runeGold = getShopPrice(RUNES[selectedRune].price, state, settlement.id);
                 const runeCrystals = applyMaterialDiscount(RUNES[selectedRune].crystalCost, state, settlement.id, state.debug.freePurchases);
                 const chance = Math.round(getRefineChance(it.refinement) * 100);
                 const canRef =
@@ -537,7 +570,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
         {activeBuilding === 'apothecary' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {Object.values(CONSUMABLES).map((c) => {
-              const cost = applyTownDiscount(c.cost, state, settlement.id, state.debug.freePurchases);
+              const cost = getShopPrice(c.cost, state, settlement.id);
               return (
                 <div key={c.id} className="parchment-inset p-3 flex items-center justify-between gap-3">
                   <div>
@@ -657,25 +690,41 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
           </div>
         )}
 
-        {/* Quick Sell Pack when in weaponsmith/armorer */}
-        {(activeBuilding === 'weaponsmith' || activeBuilding === 'armorer') && state.inventory.length > 0 && (
-          <div className="border-t border-[#bfa882] pt-3">
-            <h4 className="text-xs font-bold mb-2" style={{ fontFamily: 'var(--font-display)' }}>
-              Sell From Pack ({state.inventory.length})
-            </h4>
-            <div className="flex flex-wrap gap-2">
-              {state.inventory.slice(0, 12).map((it) => (
-                <button
-                  key={it.id}
-                  onClick={() => props.onSellItem(it.id)}
-                  disabled={it.locked}
-                  className="px-2.5 py-1 text-[11px] bg-[#e5d5b1] border border-[#967e57] hover:bg-[#d9c598] disabled:opacity-45 cursor-pointer"
-                >
-                  {it.name} (+{getItemSellValue(it)}g)
-                </button>
+        {isGearShop && shopMode === 'sell' && (
+          state.inventory.length === 0 ? (
+            <div className="parchment-inset p-4 text-xs text-[#695238]">
+              Your pack is empty. Gear you are wearing must be removed in Inventory before you can sell it.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {state.inventory.map((it) => (
+                <div key={it.id} className="parchment-inset p-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold truncate" style={{ fontFamily: 'var(--font-display)', color: getRarityColor(it.rarity) }}>
+                      {it.name} {it.refinement > 0 ? `+${it.refinement}` : ''}
+                    </div>
+                    <div className="text-[11px] font-mono text-[#4f3b26] tabular-nums">
+                      {it.damage ? `DMG ${it.damage} · ` : ''}
+                      {needsBothHands(it) ? 'Two-Handed · ' : ''}
+                      {it.armor ? `ARM ${it.armor} · ` : ''}
+                      {it.blockChance ? `BLK ${Math.round(it.blockChance * 100)}% · ` : ''}
+                      {it.mountSpeed ? `SPD +${it.mountSpeed} · ` : ''}
+                      {it.runes.length > 0 ? `${it.runes.length} rune · ` : ''}
+                      {it.rarity}
+                    </div>
+                    {it.locked && <div className="text-[10px] text-[#695238]">Locked. Unlock it in Inventory to sell it.</div>}
+                  </div>
+                  <button
+                    onClick={() => props.onSellItem(it.id)}
+                    disabled={it.locked}
+                    className="btn-crimson px-3 py-1.5 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    Sell +{getItemSellValue(it)}g
+                  </button>
+                </div>
               ))}
             </div>
-          </div>
+          )
         )}
       </div>
     </div>

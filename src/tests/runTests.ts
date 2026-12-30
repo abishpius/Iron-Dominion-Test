@@ -32,7 +32,7 @@ import { computeHeroStats } from '../game/systems/CharacterSystem';
 import { getActiveSkillPower } from '../game/systems/ActiveSkillPower';
 import { generateRepeatableQuest } from '../data/quests';
 import { getGuardType, isTwoHandedMelee, needsBothHands } from '../game/systems/BlockSystem';
-import { exportSaveJson, parseImportedSaveJson } from '../persistence/saveDb';
+import { exportSaveJson, getFreeSaveSlots, parseImportedSaveJson, SAVE_SLOT_LIMIT } from '../persistence/saveDb';
 import { createItemInstance } from '../data/items';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
 import { SKILLS } from '../data/skills';
@@ -640,6 +640,16 @@ test('The view follows the hero and stays inside the world', () => {
     assert.ok(v.x > 0 && v.y > 0 && v.x + v.w < 1 && v.y + v.h < 1);
     assert.ok(s.x > v.x && s.x < v.x + v.w && s.y > v.y && s.y < v.y + v.h, 'the hero is off screen');
   }
+});
+
+test('Players have five save slots, with one held for the auto-save', () => {
+  const saves = (...ids: string[]) => ids.map((slotId) => ({ slotId }));
+  assert.equal(SAVE_SLOT_LIMIT, 5);
+  assert.equal(getFreeSaveSlots([]), 5);
+  assert.equal(getFreeSaveSlots([], 'a'), 4);
+  assert.equal(getFreeSaveSlots(saves('autosave_a', 'slot_1'), 'a'), 3);
+  assert.equal(getFreeSaveSlots(saves('slot_1', 'slot_2', 'slot_3', 'slot_4'), 'a'), 0);
+  assert.equal(getFreeSaveSlots(saves('autosave_a', 's1', 's2', 's3', 's4', 's5', 's6'), 'a'), 0);
 });
 
 test('Map icons fit their frames and differ by region, tier, owner and danger', () => {

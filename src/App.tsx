@@ -73,7 +73,7 @@ import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
 import { canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
 import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
-import { autoSave, listSaves, loadGame, saveGame } from './persistence/saveDb';
+import { autoSave, getFreeSaveSlots, listSaves, loadGame, SAVE_SLOT_LIMIT } from './persistence/saveDb';
 import { loadPreferences, savePreferences } from './persistence/preferences';
 
 import { GameErrorBoundary } from './components/GameErrorBoundary';
@@ -115,6 +115,7 @@ function IronAndDominionApp() {
   const [prefs, setPrefs] = useState<GamePreferences>(() => loadPreferences());
   const [hasSaves, setHasSaves] = useState(false);
   const [showSaveModal, setShowSaveModal] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('');
   const [activeBuilding, setActiveBuilding] = useState<BuildingType>('town_hall');
   const [preBattleSettlementId, setPreBattleSettlementId] = useState<string | null>(null);
   const [activeBattleConfig, setActiveBattleConfig] = useState<BattleConfig | null>(null);
@@ -715,15 +716,24 @@ function IronAndDominionApp() {
     };
   }, [screen, activeTab, enterSettlement]);
 
+  // Every campaign needs a save slot. Without one, open the saves so the player can free one up
+  const hasRoomForCampaign = async () => {
+    if (getFreeSaveSlots(await listSaves()) > 0) return true;
+    setSaveNotice(`All ${SAVE_SLOT_LIMIT} save slots are in use. Delete a save to start a new campaign.`);
+    setShowSaveModal(true);
+    return false;
+  };
+
   // Start campaign handler
-  const handleStartCampaign = (params: Parameters<typeof createNewGameState>[0]) => {
+  const handleStartCampaign = async (params: Parameters<typeof createNewGameState>[0]) => {
+    if (!(await hasRoomForCampaign())) return;
     const fresh = createNewGameState(params);
     isTitleSandbox.current = false;
     setVictoryDismissed(false);
     setGameState(fresh);
     setScreen('GAME');
     setActiveTab('world');
-    saveGame(fresh.saveSlotId, fresh.campaignName, fresh).then(() => setHasSaves(true)).catch(() => {});
+    autoSave(fresh).then(() => setHasSaves(true)).catch(() => {});
     SoundEngine.unlock();
     SoundEngine.playVictory();
     showToast(`Welcome, ${fresh.hero.name}! Click a settlement to explore or fight.`);
@@ -871,7 +881,9 @@ function IronAndDominionApp() {
         {screen === 'TITLE' && (
           <TitleScreen
             hasSaves={hasSaves}
-            onNewGame={() => setScreen('CHAR_CREATE')}
+            onNewGame={async () => {
+              if (await hasRoomForCampaign()) setScreen('CHAR_CREATE');
+            }}
             onContinue={handleContinue}
             onOpenLoad={() => setShowSaveModal(true)}
             onOpenSandbox={handleTitleSandbox}
@@ -1687,7 +1699,7 @@ function IronAndDominionApp() {
                   setVictoryDismissed(false);
                   setGameState(ngState);
                   setActiveTab('world');
-                  saveGame(ngState.saveSlotId, ngState.campaignName, ngState).then(() => setHasSaves(true)).catch(() => {});
+                  autoSave(ngState).then(() => setHasSaves(true)).catch(() => {});
                   SoundEngine.playVictory();
                   showToast(`New Game+${ngState.newGamePlus} begun! Enemies & troop costs scaled up.`);
                 }}
@@ -1709,7 +1721,12 @@ function IronAndDominionApp() {
         {showSaveModal && (
           <SaveLoadModal
             currentState={screen === 'GAME' ? gameState : null}
-            onClose={() => setShowSaveModal(false)}
+            notice={saveNotice}
+            onClose={() => {
+              setShowSaveModal(false);
+              setSaveNotice('');
+              listSaves().then((list) => setHasSaves(list.length > 0)).catch(() => {});
+            }}
             onLoaded={(loaded) => {
               setVictoryDismissed(false);
               isTitleSandbox.current = false;

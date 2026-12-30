@@ -67,9 +67,25 @@ export async function saveGame(slotId: string, name: string, state: GameState): 
   return meta;
 }
 
-/** Saves to the campaign's own autosave slot, so campaigns never overwrite each other. */
+/** Saves a player can keep, auto-saves included. */
+export const SAVE_SLOT_LIMIT = 5;
+
+const autoSaveSlot = (campaignId: string) => `autosave_${campaignId}`;
+
+export const isAutoSave = (slotId: string) => slotId.startsWith('autosave_');
+
+/**
+ * How many more saves can be made. A slot is held back for the campaign being played if it has no auto-save yet.
+ * Players who already have more saves than the limit keep them all, but can't add new ones.
+ */
+export function getFreeSaveSlots(saves: Pick<SaveMeta, 'slotId'>[], playingCampaignId?: string): number {
+  const awaitingAutoSave = playingCampaignId && !saves.some((m) => m.slotId === autoSaveSlot(playingCampaignId));
+  return Math.max(0, SAVE_SLOT_LIMIT - saves.length - (awaitingAutoSave ? 1 : 0));
+}
+
+/** Saves to the campaign's own autosave slot, so campaigns never overwrite each other. Never refused, so progress is safe. */
 export function autoSave(state: GameState): Promise<SaveMeta> {
-  return saveGame(`autosave_${state.campaignId}`, `${state.hero.name}'s Campaign (Auto-Save)`, state);
+  return saveGame(autoSaveSlot(state.campaignId), `${state.hero.name}'s Campaign (Auto-Save)`, state);
 }
 
 export async function listSaves(): Promise<SaveMeta[]> {

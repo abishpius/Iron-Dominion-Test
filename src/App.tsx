@@ -49,6 +49,7 @@ import {
 import {
   applyMaterialDiscount,
   applyTownDiscount,
+  getShopPrice,
   canAfford,
   spendGold,
 } from './game/systems/EconomySystem';
@@ -121,6 +122,13 @@ function IronAndDominionApp() {
   const [sandboxReturnToTitle, setSandboxReturnToTitle] = useState(false);
   const [victoryDismissed, setVictoryDismissed] = useState(false);
 
+  // A dialog is open over the world map, so armies must wait
+  const mapCoveredRef = useRef(false);
+  mapCoveredRef.current =
+    showSaveModal ||
+    Boolean(gateSettlementId || preBattleSettlementId) ||
+    Boolean(gameState && !victoryDismissed && isWorldConquered(gameState));
+
   const phaserHostRef = useRef<HTMLDivElement | null>(null);
   const phaserGameRef = useRef<Phaser.Game | null>(null);
   const activeSceneRef = useRef<BattleScene | null>(null);
@@ -178,6 +186,25 @@ function IronAndDominionApp() {
     setActiveTab('battle');
     setPreBattleSettlementId(null);
   }, []);
+
+  // Fight an army roaming the world map
+  const fightArmy = useCallback((tokenId: string) => {
+    const tok = stateRef.current?.worldArmies.find((t) => t.id === tokenId);
+    if (!tok) return;
+    launchBattle({
+      id: `bat_tok_${tok.id}_${Date.now()}`,
+      title: `Skirmish: ${tok.name}`,
+      battleType: 'field',
+      biome: FACTIONS[tok.faction]?.biome || 'grass',
+      difficulty: tok.difficulty,
+      enemyFaction: tok.faction,
+      enemyName: tok.name,
+      enemyUnits: tok.units,
+      encounterId: tok.id,
+      rewardGold: tok.rewardGold,
+      rewardXp: tok.rewardXp,
+    });
+  }, [launchBattle]);
 
   // Handle battle finish
   const handleBattleFinish = useCallback((cfg: BattleConfig, res: BattleResultPayload) => {
@@ -445,23 +472,17 @@ function IronAndDominionApp() {
             };
           });
         },
-        onClickEnemyArmy: (tokenId: string) => {
+        onClickEnemyArmy: fightArmy,
+        onTouchEnemyArmy: (tokenId: string) => {
           const cur = stateRef.current;
           const tok = cur?.worldArmies.find((t) => t.id === tokenId);
-          if (!cur || !tok) return;
-          launchBattle({
-            id: `bat_tok_${tok.id}`,
-            title: `Skirmish: ${tok.name}`,
-            battleType: 'field',
-            biome: FACTIONS[tok.faction]?.biome || 'grass',
-            difficulty: tok.difficulty,
-            enemyFaction: tok.faction,
-            enemyName: tok.name,
-            enemyUnits: tok.units,
-            encounterId: tok.id,
-            rewardGold: tok.rewardGold,
-            rewardXp: tok.rewardXp,
-          });
+          if (!cur || !tok || cur.activeEncounter || mapCoveredRef.current || cur.debug.disableEncounters) return false;
+          // Reaching the gates first counts as getting away
+          const goal = cur.travelTargetSettlementId ? SETTLEMENT_MAP[cur.travelTargetSettlementId] : null;
+          if (goal && Math.hypot(goal.x - cur.playerX, goal.y - cur.playerY) < 0.015) return false;
+          showToast(`You ran into the ${tok.name}!`);
+          fightArmy(tokenId);
+          return true;
         },
       });
     } else if (activeTab === 'town' && gameState.currentSettlementId) {
@@ -820,6 +841,15 @@ function IronAndDominionApp() {
     setGameState((p) => (p ? { ...p, currentSettlementId: null } : p));
     setActiveTab('world');
   };
+  /** Shows the world map with the hero on their way to a settlement. */
+  const marchTo = (sid: string) => {
+    const def = SETTLEMENT_MAP[sid];
+    if (!def) return;
+    setGameState((p) =>
+      p ? { ...p, currentSettlementId: null, travelTargetX: def.x, travelTargetY: def.y, travelTargetSettlementId: sid, travelEtaSec: 4 } : p
+    );
+    setActiveTab('world');
+  };
   const leaveGate = () => {
     setGateSettlementId(null);
     openWorldMap();
@@ -939,7 +969,7 @@ function IronAndDominionApp() {
                     onBuyItem={(tpl) => {
                       setGameState((p) => {
                         if (!p) return p;
-                        const cost = applyTownDiscount(tpl.value, p, currentSettlement.id, p.debug.freePurchases);
+                        const cost = getShopPrice(tpl.value, p, currentSettlement.id);
                         if (!canAfford(p, cost)) return p;
                         const paid = spendGold(p, cost);
                         return { ...paid, inventory: [...paid.inventory, createItemInstance(tpl.templateId)] };
@@ -948,6 +978,8 @@ function IronAndDominionApp() {
                       showToast(`Purchased ${tpl.name}`);
                     }}
                     onSellItem={(itemId) => {
+                      const sold = gameState.inventory.find((x) => x.id === itemId);
+                      if (!sold || sold.locked) return;
                       setGameState((p) => {
                         if (!p) return p;
                         const it = p.inventory.find((x) => x.id === itemId);
@@ -959,13 +991,14 @@ function IronAndDominionApp() {
                         };
                       });
                       SoundEngine.playCoin();
+                      showToast(`Sold ${sold.name} for ${getItemSellValue(sold)}g`);
                     }}
                     onBuyConsumable={(cid) => {
                       const c = CONSUMABLES[cid];
                       if (!c) return;
                       setGameState((p) => {
                         if (!p) return p;
-                        const cost = applyTownDiscount(c.cost, p, currentSettlement.id, p.debug.freePurchases);
+                        const cost = getShopPrice(c.cost, p, currentSettlement.id);
                         if (!canAfford(p, cost)) return p;
                         const paid = spendGold(p, cost);
                         const h = { ...paid.hero };
@@ -1054,7 +1087,7 @@ function IronAndDominionApp() {
                       if (!r) return;
                       setGameState((p) => {
                         if (!p) return p;
-                        const goldCost = applyTownDiscount(r.price, p, currentSettlement.id, p.debug.freePurchases);
+                        const goldCost = getShopPrice(r.price, p, currentSettlement.id);
                         const crystalCost = applyMaterialDiscount(r.crystalCost, p, currentSettlement.id, p.debug.freePurchases);
                         if (!canAfford(p, goldCost)) return p;
                         if (!p.debug.freePurchases && p.crystals < crystalCost) return p;
@@ -1330,14 +1363,7 @@ function IronAndDominionApp() {
               {activeTab === 'quests' && (
                 <QuestsPanel
                   state={gameState}
-                  onTravelToSettlement={(sid) => {
-                    const def = SETTLEMENT_MAP[sid];
-                    if (!def) return;
-                    setGameState((p) =>
-                      p ? { ...p, currentSettlementId: null, travelTargetX: def.x, travelTargetY: def.y, travelTargetSettlementId: sid, travelEtaSec: 4 } : p
-                    );
-                    setActiveTab('world');
-                  }}
+                  onTravelToSettlement={marchTo}
                   onAcceptQuest={(qid) => {
                     setGameState((p) => (p ? acceptQuest(p, qid) : p));
                     showToast('Quest accepted!');
@@ -1384,7 +1410,8 @@ function IronAndDominionApp() {
                     });
                     SoundEngine.playCoin();
                   }}
-                  onTravelToSettlement={(sid) => enterSettlement(sid)}
+                  onVisitSettlement={(sid) => enterSettlement(sid)}
+                  onTravelToSettlement={marchTo}
                   onOpenVictory={() => setVictoryDismissed(false)}
                 />
               )}

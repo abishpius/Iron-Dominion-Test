@@ -14,11 +14,11 @@ import {
   isWorldConquered,
   transferSettlementOwnership,
 } from '../game/systems/ConquestSystem';
-import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, spendGold } from '../game/systems/EconomySystem';
+import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, getShopPrice, spendGold } from '../game/systems/EconomySystem';
 import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
-import { canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
+import { attacksOnContact, canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
 import { ARMY_FRAME, CROWN_FRAME, drawArmyIcon, drawCrownIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
 import { getKingdomAt } from '../game/systems/KingdomRegions';
 import { buildScore, chordToMidi, parseMelody } from '../game/audio/music/score';
@@ -600,6 +600,35 @@ test('Every hero has their own battle model', () => {
   // Read as text: the module needs Phaser, which only loads in a browser
   const source = readFileSync(new URL('../game/animations/HeroModels.ts', import.meta.url), 'utf8');
   for (const a of HERO_ARCHETYPES) assert.match(source, new RegExp(`^  ${a.id}: \\{`, 'm'));
+});
+
+test('Shops outside the home kingdom add a tax until conquered', () => {
+  const state = createNewGameState({
+    heroName: 'Tester',
+    archetypeId: 'knight_commander',
+    appearance: { gender: 'male', skinTone: '#e0b48d', hairColor: '#52341f', hairStyle: 'short', cloakColor: '#9f2b1c', custom: false },
+    difficulty: 'normal',
+    worldMode: 'classic',
+  });
+  assert.equal(getShopPrice(200, state, 'oakford'), 200);
+  assert.equal(getShopPrice(200, state, 'willowrest'), 250);
+  assert.equal(getShopPrice(200, state, 'westmill'), 250);
+  assert.equal(getShopPrice(200, transferSettlementOwnership(state, 'willowrest', 'player', false), 'willowrest'), 100);
+  assert.equal(getShopPrice(200, { ...state, debug: { ...state.debug, freePurchases: true } }, 'willowrest'), 0);
+});
+
+test('Bandits and enemy kingdoms attack on contact, other patrols do not', () => {
+  const state = createNewGameState({
+    heroName: 'Tester',
+    archetypeId: 'knight_commander',
+    appearance: { gender: 'male', skinTone: '#e0b48d', hairColor: '#52341f', hairStyle: 'short', cloakColor: '#9f2b1c', custom: false },
+    difficulty: 'normal',
+    worldMode: 'classic',
+  });
+  const attackers = (s: typeof state) => new Set(s.worldArmies.filter((a) => attacksOnContact(s, a)).map((a) => a.faction));
+  assert.deepEqual([...attackers(state)], ['bandits']);
+  const atWar = transferSettlementOwnership(state, 'willowrest', 'player', false);
+  assert.deepEqual([...attackers(atWar)].sort(), ['bandits', 'shogunate']);
 });
 
 test('Map icons fit their frames and differ by region, tier, owner and danger', () => {

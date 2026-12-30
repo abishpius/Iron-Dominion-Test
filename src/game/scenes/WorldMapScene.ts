@@ -14,12 +14,15 @@ import {
 } from '../animations/MapIcons';
 import { animateUnitRig, createLayeredUnitRig, LayeredUnitRig, updateUnitFacing } from '../animations/SpriteRenderer';
 import { computeHeroStats } from '../systems/CharacterSystem';
+import { attacksOnContact } from '../systems/SettlementAccess';
 
 export interface WorldMapCallbacks {
   getState: () => GameState;
   onSelectSettlement: (settlementId: string) => void;
   onClickTerrain: (normX: number, normY: number) => void;
   onClickEnemyArmy: (tokenId: string) => void;
+  /** Returns false if the fight can't start yet, for example behind an open dialog. */
+  onTouchEnemyArmy: (tokenId: string) => boolean;
 }
 
 const MAP_W = 1280;
@@ -27,6 +30,9 @@ const MAP_H = 720;
 const ICON = 1 / ICON_SCALE;
 const HERO_SCALE = 0.95;
 const MOUNTED_HERO_SCALE = 0.78;
+/** How close, in map pixels, the hero and an army must be drawn to meet, and how far apart to part again. */
+const TOUCH_DISTANCE = 24;
+const PART_DISTANCE = 34;
 
 export class WorldMapScene extends Phaser.Scene {
   private cb!: WorldMapCallbacks;
@@ -38,6 +44,9 @@ export class WorldMapScene extends Phaser.Scene {
   private heroSide = 0; // steps aside so the hero doesn't cover the settlement they stand at
   private lastHeroX = 0;
   private lastHeroY = 0;
+  // Armies already met. They must part from the hero before meeting again, so a retreat isn't followed by the same fight
+  private metArmies = new Set<string>();
+  private justArrived = true;
   private settlementIcons = new Map<
     string,
     {
@@ -63,6 +72,8 @@ export class WorldMapScene extends Phaser.Scene {
     this.settlementIcons.clear();
     this.armyMarkers.clear();
     this.armySides.clear();
+    this.metArmies.clear();
+    this.justArrived = true;
   }
 
   preload(): void {
@@ -208,6 +219,24 @@ export class WorldMapScene extends Phaser.Scene {
     return 0;
   }
 
+  /** Starts a battle when the hero and a hostile army walk into each other. */
+  private meetArmies(st: GameState, heroX: number, heroY: number): void {
+    let fighting = false;
+    for (const tok of st.worldArmies) {
+      const marker = this.armyMarkers.get(tok.id);
+      if (!marker) continue;
+      const distance = Math.hypot(marker.x - heroX, (marker.y - heroY) * 1.3);
+      if (distance > PART_DISTANCE) this.metArmies.delete(tok.id);
+      if (distance > TOUCH_DISTANCE || this.metArmies.has(tok.id)) continue;
+      if (this.justArrived) this.metArmies.add(tok.id);
+      else if (!fighting && attacksOnContact(st, tok) && this.cb.onTouchEnemyArmy(tok.id)) {
+        this.metArmies.add(tok.id);
+        fighting = true;
+      }
+    }
+    this.justArrived = false;
+  }
+
   private getHeroSide(st: GameState): number {
     const at = SETTLEMENTS.find((s) => Math.hypot((s.x - st.playerX) * MAP_W, (s.y - st.playerY) * MAP_H) < 12);
     return !at ? 0 : at.tier === 'capital' ? -46 : at.tier === 'fortified' ? -40 : -36;
@@ -224,6 +253,7 @@ export class WorldMapScene extends Phaser.Scene {
     this.lastHeroX = hx;
     if (Math.abs(moved) > 0.01) updateUnitFacing(this.hero, moved > 0);
     const moving = hy !== this.lastHeroY || moved !== 0;
+    if (Math.hypot(moved, hy - this.lastHeroY) > 40) this.justArrived = true; // another save was loaded
     this.lastHeroY = hy;
     this.heroSide += (this.getHeroSide(st) - this.heroSide) * Math.min(1, dtMs / 120);
     const heroX = hx + this.heroSide;
@@ -307,7 +337,9 @@ export class WorldMapScene extends Phaser.Scene {
         mc.destroy();
         this.armyMarkers.delete(id);
         this.armySides.delete(id);
+        this.metArmies.delete(id);
       }
     }
+    this.meetArmies(st, heroX, hy);
   }
 }

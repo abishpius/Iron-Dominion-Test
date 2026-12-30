@@ -1,4 +1,4 @@
-import { FactionId, GameState } from '../../data/types';
+import { FactionId, GameState, WorldArmyToken } from '../../data/types';
 import { SETTLEMENT_MAP, SETTLEMENTS } from '../../data/settlements';
 import { UNITS } from '../../data/units';
 import { addUnitsToArmy, getArmyCapacity, getRecruitmentCost, getUsedCapacity } from './ArmySystem';
@@ -22,6 +22,11 @@ export function isForeignKingdom(state: GameState, settlementId: string): boolea
 export function isAtWarWith(state: GameState, faction: FactionId): boolean {
   if (['player', 'neutral', 'bandits', state.hero.faction].includes(faction)) return false;
   return SETTLEMENTS.some((s) => s.faction === faction && state.settlements[s.id]?.owner === 'player');
+}
+
+/** Bandits and the armies of kingdoms at war attack the hero on contact. Other patrols leave them alone. */
+export function attacksOnContact(state: GameState, army: Pick<WorldArmyToken, 'faction'>): boolean {
+  return army.faction === 'bandits' || isAtWarWith(state, army.faction);
 }
 
 /** A settlement of a kingdom at war with the hero: it can be assaulted but not visited. */

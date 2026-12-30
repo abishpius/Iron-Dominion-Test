@@ -30,7 +30,7 @@ export const BattleResultsModal: React.FC<BattleResultsModalProps> = ({
           )}
           <div>
             <h2 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-              {summary.victory ? 'Victory!' : 'Defeated'}
+              {summary.victory ? 'Victory!' : summary.livesLeft === 0 ? 'Your Campaign Is Over' : 'Defeated'}
             </h2>
             <div className="text-xs text-[#4a3824]">
               {summary.battleTitle} · {summary.durationSec}s
@@ -40,6 +40,13 @@ export const BattleResultsModal: React.FC<BattleResultsModalProps> = ({
         </div>
 
         <div className="p-6 overflow-y-auto space-y-4 text-xs">
+          {summary.livesLeft !== undefined && (
+            <div className="border-2 border-[#9f2b1c] bg-[#ecc9b8] p-3 text-sm font-bold text-[#6d1a10]">
+              {summary.livesLeft === 0
+                ? 'That was your last life. This campaign and all of its saves are gone.'
+                : `You lost a life. ${summary.livesLeft === 1 ? 'Only 1 is' : `${summary.livesLeft} are`} left.`}
+            </div>
+          )}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono">
             <div className="parchment-inset p-2.5">
               <div className="text-[#694c2c]">Foes Slain</div>
@@ -118,7 +125,7 @@ export const BattleResultsModal: React.FC<BattleResultsModalProps> = ({
             </button>
           ) : (
             <button onClick={onContinue} className="btn-gold px-6 py-2.5 text-sm font-bold cursor-pointer">
-              Continue
+              {summary.livesLeft === 0 ? 'Return to Title' : 'Continue'}
             </button>
           )}
         </div>

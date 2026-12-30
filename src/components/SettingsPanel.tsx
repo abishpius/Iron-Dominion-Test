@@ -1,7 +1,7 @@
 import React from 'react';
 import { WorldMapButton } from './WorldMapButton';
 import { DifficultyMode, GamePreferences, GameState, WorldActivityMode } from '../data/types';
-import { describeDifficulty, DIFFICULTY_LABELS } from '../game/systems/DifficultySystem';
+import { canChangeDifficulty, describeDifficulty, DIFFICULTY_LABELS } from '../game/systems/DifficultySystem';
 import { describeWorldActivity, WORLD_ACTIVITY_LABELS } from '../game/systems/WorldEventSystem';
 
 interface SettingsPanelProps {
@@ -107,14 +107,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 value={state.difficulty}
                 aria-label="Difficulty"
                 aria-describedby="difficulty-info"
+                disabled={state.difficulty === 'hardcore'}
                 onChange={(e) => onSetDifficulty(e.target.value as DifficultyMode)}
                 className="w-full px-2 py-1.5 bg-[#faf3e2] border border-[#8c704a]"
               >
-                {Object.entries(DIFFICULTY_LABELS).map(([id, label]) => (
+                {Object.entries(DIFFICULTY_LABELS).filter(([id]) => canChangeDifficulty(state.difficulty, id as DifficultyMode)).map(([id, label]) => (
                   <option key={id} value={id}>{label}</option>
                 ))}
               </select>
               <p id="difficulty-info" className="mt-1 text-[11px] leading-snug text-[#5c462e]">{describeDifficulty(state.difficulty)}</p>
+              <p className="mt-1 text-[11px] leading-snug text-[#5c462e]">
+                {state.difficulty === 'hardcore' ? 'Hardcore lasts for the whole campaign.' : 'Hardcore can only be chosen when starting a campaign.'}
+              </p>
             </div>
             <div>
               <label className="block mb-1 font-semibold">World Activity</label>

@@ -15,7 +15,16 @@ import {
   transferSettlementOwnership,
 } from '../game/systems/ConquestSystem';
 import { applyMaterialDiscount, applyTownDiscount, canAfford, getSettlementDailyIncome, getShopPrice, spendGold } from '../game/systems/EconomySystem';
-import { describeDifficulty, getDefeatGoldLoss, getDifficultyEnemyMult } from '../game/systems/DifficultySystem';
+import {
+  canChangeDifficulty,
+  countSoldiers,
+  describeDifficulty,
+  getDefeatGoldLoss,
+  getDifficultyEnemyMult,
+  getIncomeMult,
+  getLivesLeft,
+} from '../game/systems/DifficultySystem';
+import { getAssaultBosses, rollEncounterBoss } from '../game/systems/Bosses';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { attacksOnContact, canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
@@ -36,7 +45,7 @@ import { exportSaveJson, getFreeSaveSlots, parseImportedSaveJson, SAVE_SLOT_LIMI
 import { createItemInstance } from '../data/items';
 import { FACTIONS, PLAYABLE_FACTIONS } from '../data/factions';
 import { SKILLS } from '../data/skills';
-import { SETTLEMENTS } from '../data/settlements';
+import { SETTLEMENT_MAP, SETTLEMENTS } from '../data/settlements';
 import { HERO_ARCHETYPES } from '../data/characters';
 import { UNIT_LIST } from '../data/units';
 import { ALL_ITEMS_LIST } from '../data/items';
@@ -265,6 +274,51 @@ test('Hardcore is the harshest difficulty', () => {
   }
 });
 
+test('Each difficulty has its enemy numbers, gold loss and income', () => {
+  const table = { casual: [0.8, 100, 0.1, 1], normal: [1, 100, 0.15, 1], veteran: [1.25, 115, 0.2, 0.9], warlord: [1.5, 130, 0.3, 0.8], hardcore: [1.75, 150, 0.4, 0.7] };
+  for (const [id, expected] of Object.entries(table)) {
+    const d = id as DifficultyMode;
+    assert.deepEqual([getDifficultyEnemyMult(d), countSoldiers([{ count: 100 }], d), getDefeatGoldLoss(d), getIncomeMult(d)], expected);
+  }
+});
+
+test('Bosses defend cities according to the difficulty', () => {
+  const capital = SETTLEMENT_MAP.winterhold;
+  const fortress = SETTLEMENT_MAP.silverkeep;
+  const bars = (def: typeof capital, stages: number, d: DifficultyMode) => {
+    const { championUnitId, bosses } = getAssaultBosses(def, stages, stages, d);
+    return [Boolean(championUnitId), ...bosses.map((b) => b.healthBars)];
+  };
+  const result = (['casual', 'normal', 'veteran', 'warlord', 'hardcore'] as const).map((d) => [bars(capital, 3, d), bars(fortress, 2, d)]);
+  assert.deepEqual(result, [
+    [[false], [false]],
+    [[true], [false]],
+    [[true], [false]],
+    [[true], [false, 2]],
+    [[true, 3], [false, 2]],
+  ]);
+  assert.ok(getAssaultBosses(fortress, 2, 2, 'warlord').bosses[0].strength < 1);
+  assert.deepEqual(getAssaultBosses(capital, 2, 3, 'hardcore'), { bosses: [] });
+  assert.deepEqual(getAssaultBosses(fortress, 1, 2, 'hardcore'), { bosses: [] });
+  assert.equal(rollEncounterBoss('warlord', 3, () => 0), undefined);
+  assert.equal(rollEncounterBoss('hardcore', 3, () => 0)?.healthBars, 2);
+  assert.equal(rollEncounterBoss('hardcore', 3, () => 0.99), undefined);
+});
+
+test('Hardcore limits the army to 100 and gives 3 lives', () => {
+  const at = (difficulty: DifficultyMode, leadership: number) => {
+    const s = newState();
+    return { ...s, difficulty, hero: { ...s.hero, attributes: { ...s.hero.attributes, leadership } } };
+  };
+  assert.ok(getArmyCapacity(at('warlord', 200)) > 100);
+  assert.equal(getArmyCapacity(at('hardcore', 200)), 100);
+  assert.equal(getArmyCapacity(at('hardcore', 5)), getArmyCapacity(at('normal', 5)));
+  assert.equal(getLivesLeft({ difficulty: 'warlord' }), null);
+  assert.deepEqual([undefined, 1, 3, 4].map((livesLost) => getLivesLeft({ difficulty: 'hardcore', livesLost })), [3, 2, 0, 0]);
+  assert.ok(canChangeDifficulty('casual', 'warlord'));
+  assert.ok(!canChangeDifficulty('casual', 'hardcore') && !canChangeDifficulty('hardcore', 'casual'));
+});
+
 test('Defeated world armies return without duplicates', () => {
   const state = { ...newState(), playerX: 0, playerY: 0 };
   const total = state.worldArmies.length;
@@ -446,9 +500,13 @@ test('Shields are stowed while the weapon in hand needs both hands', () => {
 });
 
 test('Campaign rule descriptions match the real numbers', () => {
-  assert.equal(describeDifficulty('casual'), 'Enemies have 22% less health and damage. Losing a battle costs 12% of your gold.');
-  assert.equal(describeDifficulty('normal'), 'Enemies have standard health and damage. Losing a battle costs 12% of your gold.');
-  assert.equal(describeDifficulty('hardcore'), 'Enemies have 40% more health and damage. Losing a battle costs 40% of your gold.');
+  assert.equal(describeDifficulty('casual'), 'Enemies have 20% less health and damage. Capitals have no boss. Losing a battle costs 10% of your gold.');
+  assert.equal(describeDifficulty('normal'), 'Enemies have standard health and damage. Losing a battle costs 15% of your gold.');
+  assert.equal(
+    describeDifficulty('warlord'),
+    'Enemies have 50% more health and damage, and 30% more soldiers. Bosses have 2 health bars. 4-star cities have a boss too. Your settlements pay 20% less. Losing a battle costs 30% of your gold.'
+  );
+  assert.equal(describeDifficulty('hardcore'), "Not for the faint of heart. 3 lives and you're out.");
   assert.match(describeWorldActivity('classic'), /slowly.*about 8 days/);
   assert.match(describeWorldActivity('living'), /quickly.*about 5 days/);
   assert.match(describeWorldActivity('warlord'), /very quickly.*about 3 days/);

@@ -1,4 +1,5 @@
 import { GameState, SAVE_VERSION, SaveMeta } from '../data/types';
+import { getLivesLeft } from '../game/systems/DifficultySystem';
 import { migrateSave } from './migrateSave';
 
 const DB_NAME = 'iron_and_dominion_db';
@@ -45,6 +46,7 @@ function makeMeta(slotId: string, name: string, state: GameState): SaveMeta {
 }
 
 export async function saveGame(slotId: string, name: string, state: GameState): Promise<SaveMeta> {
+  if (getLivesLeft(state) === 0) throw new Error('This campaign is over');
   const payload: GameState = { ...state, saveSlotId: slotId, campaignName: name, version: SAVE_VERSION };
   const meta = makeMeta(slotId, name, payload);
   try {
@@ -146,6 +148,53 @@ export async function deleteSave(slotId: string): Promise<void> {
     delete map[slotId];
     localStorage.setItem(FALLBACK_KEY, JSON.stringify(map));
   }
+}
+
+/** Replaces the data of every save of a campaign, or deletes the saves where `change` returns null. */
+async function changeCampaignSaves(campaignId: string, change: (saved: GameState) => GameState | null): Promise<void> {
+  try {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([STORE_SAVES, STORE_META], 'readwrite');
+      const store = tx.objectStore(STORE_SAVES);
+      const req = store.getAll();
+      req.onsuccess = () => {
+        for (const row of req.result as { slotId: string; data: GameState }[]) {
+          if (row.data?.campaignId !== campaignId) continue;
+          const data = change(row.data);
+          if (data) {
+            store.put({ ...row, data });
+          } else {
+            store.delete(row.slotId);
+            tx.objectStore(STORE_META).delete(row.slotId);
+          }
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    const raw = localStorage.getItem(FALLBACK_KEY);
+    if (!raw) return;
+    const map = JSON.parse(raw) as Record<string, { meta: SaveMeta; data: GameState }>;
+    for (const [slotId, row] of Object.entries(map)) {
+      if (row.data?.campaignId !== campaignId) continue;
+      const data = change(row.data);
+      if (data) map[slotId] = { ...row, data };
+      else delete map[slotId];
+    }
+    localStorage.setItem(FALLBACK_KEY, JSON.stringify(map));
+  }
+}
+
+/**
+ * Records a lost life in every save of the campaign, so loading an older one doesn't bring it back.
+ * Once no lives are left, all of the campaign's saves are deleted.
+ */
+export function saveLostLife(state: GameState): Promise<void> {
+  const over = getLivesLeft(state) === 0;
+  return changeCampaignSaves(state.campaignId, (saved) => (over ? null : { ...saved, livesLost: state.livesLost }));
 }
 
 export function exportSaveJson(state: GameState): string {

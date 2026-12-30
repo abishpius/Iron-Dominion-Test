@@ -9,8 +9,8 @@ import {
   Crown,
   Settings,
   Wrench,
-  Save,
-} from 'lucide-react';
+  Save, Heart } from 'lucide-react';
+import { getLivesLeft, MAX_LIVES } from '../game/systems/DifficultySystem';
 import { ActiveTab, GameState } from '../data/types';
 import { computeHeroStats } from '../game/systems/CharacterSystem';
 import { getArmyCapacity, getUsedCapacity } from '../game/systems/ArmySystem';
@@ -33,6 +33,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   const stats = computeHeroStats(state.hero);
   const usedCap = getUsedCapacity(state.army);
   const maxCap = getArmyCapacity(state);
+  const livesLeft = getLivesLeft(state);
   const loc = state.currentSettlementId ? SETTLEMENT_MAP[state.currentSettlementId]?.name : 'Overworld';
   const unspentPts = state.hero.attributePoints + state.hero.proficiencyPoints + state.hero.skillPoints;
   const readyQuests = state.quests.filter((q) => q.status === 'ready').length;
@@ -119,6 +120,13 @@ export const GameHUD: React.FC<GameHUDProps> = ({
       {/* Right: Economy & Save */}
       <div className="flex items-center gap-3 text-xs shrink-0">
         <div className="flex items-center gap-3 font-mono tabular-nums text-[#f0cb75]">
+          {livesLeft !== null && (
+            <span className="flex gap-0.5" role="img" aria-label={`${livesLeft} of ${MAX_LIVES} lives left`} title={`${livesLeft} of ${MAX_LIVES} lives left`}>
+              {Array.from({ length: MAX_LIVES }, (_, i) => (
+                <Heart key={i} className={`w-3.5 h-3.5 ${i < livesLeft ? 'fill-[#d1382e] text-[#d1382e]' : 'text-[#6e5233]'}`} />
+              ))}
+            </span>
+          )}
           <span title="Gold" className="font-bold">{state.debug.infiniteGold ? '∞' : `${state.gold.toLocaleString()}g`}</span>
           <span className="hidden lg:inline text-[#b8c4cc]" title="Iron">{state.iron} Fe</span>
           <span className="hidden lg:inline text-[#b38be0]" title="Rune Crystals">{state.crystals} Cr</span>

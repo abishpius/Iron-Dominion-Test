@@ -1,4 +1,5 @@
 import React from 'react';
+import { getHealthBarColor } from '../game/systems/Bosses';
 import { Pause, Play, RefreshCw, Shield, Swords, Flag } from 'lucide-react';
 import { BattleHudSnapshot } from '../game/scenes/BattleScene';
 import { SKILLS } from '../data/skills';
@@ -26,6 +27,8 @@ const COMMANDS: { id: TacticalCommand; label: string }[] = [
   { id: 'cavalry_flank', label: 'Flank' },
   { id: 'archers_hold', label: 'Volley' },
 ];
+
+const cssColor = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
 export const BattleHUD: React.FC<BattleHUDProps> = ({
   snap,
@@ -86,17 +89,24 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
             </span>
           </div>
 
-          {snap.championName && snap.championHpPct !== undefined && (
-            <div className="timber-panel px-3 py-1.5 w-80">
-              <div className="flex justify-between text-[11px] font-bold text-[#ffdf7a] mb-1" style={{ fontFamily: 'var(--font-display)' }}>
-                <span className="truncate">{snap.championName}</span>
-                <span className="font-mono">{snap.championHpPct}%</span>
+          {snap.bosses.map((boss) => (
+            <div key={boss.id} className="timber-panel px-3 py-1.5 w-80">
+              <div className="flex justify-between gap-2 text-[11px] font-bold text-[#ffdf7a] mb-1" style={{ fontFamily: 'var(--font-display)' }}>
+                <span className="truncate">{boss.name}</span>
+                <span className="font-mono shrink-0">
+                  {boss.maxHealthBars > 1 && <span className="mr-2">Bar {boss.maxHealthBars - boss.healthBars + 1}/{boss.maxHealthBars}</span>}
+                  {boss.hpPct}%
+                </span>
               </div>
-              <div className="h-2.5 bg-[#120c08] border border-[#9f2b1c] overflow-hidden">
-                <div className="h-full bg-[#c92a22]" style={{ width: `${snap.championHpPct}%` }} />
+              {/* The next health bar shows behind the current one */}
+              <div
+                className="h-2.5 border border-[#9f2b1c] overflow-hidden"
+                style={{ backgroundColor: boss.healthBars > 1 ? cssColor(getHealthBarColor(boss.healthBars - 1)) : '#120c08' }}
+              >
+                <div className="h-full" style={{ width: `${boss.hpPct}%`, backgroundColor: cssColor(getHealthBarColor(boss.healthBars)) }} />
               </div>
             </div>
-          )}
+          ))}
         </div>
 
         {/* Right Controls */}

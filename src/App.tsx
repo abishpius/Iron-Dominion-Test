@@ -69,11 +69,12 @@ import {
 } from './game/systems/ConquestSystem';
 import { getKingdomAt } from './game/systems/KingdomRegions';
 import type { KingdomId } from './game/audio/music/songs';
-import { getDefeatGoldLoss } from './game/systems/DifficultySystem';
+import { getAssaultBosses } from './game/systems/Bosses';
+import { canChangeDifficulty, getDefeatGoldLoss, getEnemyForce, getLivesLeft } from './game/systems/DifficultySystem';
 import { canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
 import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
-import { autoSave, getFreeSaveSlots, listSaves, loadGame, SAVE_SLOT_LIMIT } from './persistence/saveDb';
+import { autoSave, getFreeSaveSlots, listSaves, loadGame, SAVE_SLOT_LIMIT, saveLostLife } from './persistence/saveDb';
 import { loadPreferences, savePreferences } from './persistence/preferences';
 
 import { GameErrorBoundary } from './components/GameErrorBoundary';
@@ -202,7 +203,7 @@ function IronAndDominionApp() {
       difficulty: tok.difficulty,
       enemyFaction: tok.faction,
       enemyName: tok.name,
-      enemyUnits: tok.units,
+      enemyUnits: getEnemyForce(tok.units, stateRef.current!.difficulty),
       encounterId: tok.id,
       rewardGold: tok.rewardGold,
       rewardXp: tok.rewardXp,
@@ -298,6 +299,7 @@ function IronAndDominionApp() {
     let goldEarned = 0;
     let levelUps = 0;
     let settlementConquered: string | undefined;
+    let livesLeft: number | undefined;
     const questUpdates: string[] = [];
     let lootResult = { items: [] as EquipmentItem[], runes: [] as string[], iron: 0, crystals: 0 };
 
@@ -378,14 +380,21 @@ function IronAndDominionApp() {
         goldEarned = -Math.round(next.gold * getDefeatGoldLoss(next.difficulty));
         next.gold = Math.max(0, next.gold + goldEarned);
       }
-      if (next.difficulty === 'hardcore' && !res.retreated) {
-        showToast('Hardcore defeat! Your war chest was plundered.');
+      // Arena bouts are not to the death
+      if (getLivesLeft(next) !== null && !res.retreated && cfg.battleType !== 'arena_duel') {
+        next.livesLost = (next.livesLost ?? 0) + 1;
+        livesLeft = getLivesLeft(next) ?? undefined;
       }
     }
 
     setGameState(next);
+    stateRef.current = next; // at once, so hiding the app can't bring back a save that is about to be deleted
     // Auto-save after battle
-    autoSave(next).then(() => setHasSaves(true)).catch(() => {});
+    (async () => {
+      if (livesLeft !== undefined) await saveLostLife(next);
+      if (livesLeft !== 0) await autoSave(next);
+      setHasSaves((await listSaves()).length > 0);
+    })().catch(() => {});
 
     setBattleSummary({
       victory: res.victory,
@@ -407,6 +416,7 @@ function IronAndDominionApp() {
       questUpdates,
       settlementConquered,
       levelUps,
+      livesLeft,
     });
   }, [showToast]);
 
@@ -808,7 +818,8 @@ function IronAndDominionApp() {
     const totalStages = def.tier === 'capital' ? 3 : def.tier === 'fortified' ? 2 : 1;
     const isSiege = totalStages > 1 || def.tier === 'fortified' || def.tier === 'capital';
 
-    const stageEnemyUnits = st.garrison.map((g) => ({
+    const { championUnitId, bosses } = getAssaultBosses(def, stage, totalStages, cur.difficulty);
+    const stageEnemyUnits = getEnemyForce(st.garrison, cur.difficulty).map((g) => ({
       unitId: g.unitId,
       count: Math.max(1, Math.ceil(g.count / totalStages)),
     }));
@@ -823,7 +834,8 @@ function IronAndDominionApp() {
       enemyName: `${def.name} Garrison`,
       enemyUnits: stageEnemyUnits,
       settlementId: sid,
-      championUnitId: stage === totalStages ? def.championId : undefined,
+      championUnitId,
+      bosses,
       stageIndex: stage,
       totalStages,
       alliedUnitsOverride: carriedArmy,
@@ -1397,7 +1409,7 @@ function IronAndDominionApp() {
                       difficulty: q.difficulty,
                       enemyFaction: 'bandits',
                       enemyName: stage.enemyName || 'Outlaws',
-                      enemyUnits: stage.enemyUnits,
+                      enemyUnits: getEnemyForce(stage.enemyUnits, gameState.difficulty),
                       questId: q.id,
                     });
                   }}
@@ -1438,7 +1450,7 @@ function IronAndDominionApp() {
                     setGameState((p) => (p ? { ...p, debug: { ...p.debug, enabled } } : p))
                   }
                   onSetDifficulty={(difficulty) =>
-                    setGameState((p) => (p ? { ...p, difficulty } : p))
+                    setGameState((p) => (p && canChangeDifficulty(p.difficulty, difficulty) ? { ...p, difficulty } : p))
                   }
                   onSetWorldMode={(worldMode) =>
                     setGameState((p) => (p ? { ...p, worldMode } : p))
@@ -1616,6 +1628,7 @@ function IronAndDominionApp() {
                     enemyFaction: enc.faction,
                     enemyName: enc.enemyName,
                     enemyUnits: enc.enemyUnits,
+                    bosses: enc.boss ? [enc.boss] : undefined,
                     rewardGold: enc.rewardGold,
                     rewardXp: enc.rewardXp,
                   });
@@ -1679,7 +1692,12 @@ function IronAndDominionApp() {
                   setBattleSummary(null);
                   setBattleHud(null);
                   setActiveBattleConfig(null);
-                  if (sandboxReturnToTitle) {
+                  if (battleSummary.livesLeft === 0) {
+                    destroyPhaser();
+                    SoundEngine.stopMusic();
+                    setScreen('TITLE');
+                    setGameState(null);
+                  } else if (sandboxReturnToTitle) {
                     setSandboxReturnToTitle(false);
                     setScreen('TITLE');
                   } else if (gameState.currentSettlementId) {

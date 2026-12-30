@@ -1,3 +1,5 @@
+import { rollEncounterBoss } from './Bosses';
+import { getEnemyForce } from './DifficultySystem';
 import { EncounterState, FactionId, GameState, WorldActivityMode, WorldArmyToken } from '../../data/types';
 import { SETTLEMENTS } from '../../data/settlements';
 import { FACTIONS } from '../../data/factions';
@@ -141,7 +143,7 @@ export function rollTravelEncounter(state: GameState): EncounterState | null {
       faction: 'neutral',
       difficulty: diff,
       enemyName: 'Freeblades',
-      enemyUnits: [{ unitId, count: qty + 2 }],
+      enemyUnits: getEnemyForce([{ unitId, count: qty + 2 }], state.difficulty),
       bribeCost: 0,
       hireCost: (diff >= 3 ? 280 : 120) * qty,
       hireUnitId: unitId,
@@ -168,7 +170,7 @@ export function rollTravelEncounter(state: GameState): EncounterState | null {
   }
 
   // Hostile encounter scaled strictly to regional geography (NOT player level!)
-  const enemyUnits =
+  const baseUnits =
     diff <= 1
       ? [{ unitId: 'bandit_thug', count: 5 }, { unitId: 'bandit_archer', count: 2 }]
       : diff === 2
@@ -176,6 +178,9 @@ export function rollTravelEncounter(state: GameState): EncounterState | null {
       : diff === 3
       ? [{ unitId: 'bandit_raider', count: 8 }, { unitId: 'bandit_rider', count: 4 }, { unitId: 'bandit_archer', count: 4 }]
       : [{ unitId: 'bandit_chief', count: 2 }, { unitId: 'bandit_rider', count: 6 }, { unitId: 'bandit_raider', count: 8 }];
+
+  const enemyUnits = getEnemyForce(baseUnits, state.difficulty);
+  const boss = rollEncounterBoss(state.difficulty, diff);
 
   const titles = ['Highway Robbers', 'Deserter Patrol', 'Rogue Cavalry Band', 'Outlaw Ambush'];
   return {
@@ -187,9 +192,10 @@ export function rollTravelEncounter(state: GameState): EncounterState | null {
     difficulty: diff,
     enemyName: 'Road Bandits',
     enemyUnits,
+    boss,
     bribeCost: 60 + diff * 80,
-    rewardGold: 120 + diff * 125,
-    rewardXp: 110 + diff * 85,
+    rewardGold: (120 + diff * 125) * (boss ? 2 : 1),
+    rewardXp: (110 + diff * 85) * (boss ? 2 : 1),
   };
 }
 

@@ -1,3 +1,4 @@
+import { getIncomeMult } from './DifficultySystem';
 import { GameState, SettlementState } from '../../data/types';
 import { SETTLEMENT_MAP } from '../../data/settlements';
 import { FACTIONS } from '../../data/factions';
@@ -29,7 +30,7 @@ export function getSettlementDailyIncome(state: GameState, settlementId: string)
   const marketMult = 1 + st.upgrades.market * 0.35;
   const secMult = 0.65 + (getEffectiveSecurity(st) / 100) * 0.45;
   const factionMult = FACTIONS[state.hero.faction]?.economyBonus ?? 1;
-  return Math.round(def.baseIncome * marketMult * secMult * factionMult);
+  return Math.round(def.baseIncome * marketMult * secMult * factionMult * getIncomeMult(state.difficulty));
 }
 
 export function getTotalKingdomIncome(state: GameState): number {

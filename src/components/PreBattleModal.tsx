@@ -3,6 +3,8 @@ import { Swords, X } from 'lucide-react';
 import { GameState, SettlementDef } from '../data/types';
 import { FACTIONS } from '../data/factions';
 import { UNITS } from '../data/units';
+import { getAssaultBosses, getBossHealthBars } from '../game/systems/Bosses';
+import { countSoldiers, getEnemyForce } from '../game/systems/DifficultySystem';
 import { isAtWarWith, isForeignKingdom } from '../game/systems/SettlementAccess';
 
 interface PreBattleModalProps {
@@ -20,10 +22,16 @@ export const PreBattleModal: React.FC<PreBattleModalProps> = ({
 }) => {
   const st = state.settlements[settlement.id];
   const ownerDef = FACTIONS[st.owner] || FACTIONS.neutral;
-  const totalDefenders = st.garrison.reduce((a, b) => a + b.count, 0);
+  const totalDefenders = countSoldiers(st.garrison, state.difficulty);
   const totalAllies = state.army.reduce((a, b) => a + b.count, 0);
   const isSiege = settlement.tier === 'fortified' || settlement.tier === 'capital';
   const stages = settlement.tier === 'capital' ? 3 : settlement.tier === 'fortified' ? 2 : 1;
+
+  const { championUnitId, bosses } = getAssaultBosses(settlement, stages, stages, state.difficulty);
+  const leaders = [
+    ...(championUnitId ? [{ name: UNITS[championUnitId]?.name ?? 'Champion', healthBars: getBossHealthBars(state.difficulty) }] : []),
+    ...bosses,
+  ];
 
   return (
     <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
@@ -56,13 +64,25 @@ export const PreBattleModal: React.FC<PreBattleModalProps> = ({
         <div className="parchment-inset p-3 text-xs space-y-1">
           <div className="font-bold">Known Defenders</div>
           <div className="font-mono text-[#4a3824]">
-            {st.garrison.map((g) => `${g.count}× ${UNITS[g.unitId]?.name || g.unitId}`).join(' · ')}
+            {getEnemyForce(st.garrison, state.difficulty).map((g) => `${g.count}× ${UNITS[g.unitId]?.name || g.unitId}`).join(' · ')}
           </div>
           <div className="pt-1 text-[#5c462e]">
             Battle Stages: <strong>{stages}</strong> · Reward: <strong>{settlement.conquestGold.toLocaleString()}g, {settlement.conquestXp} XP</strong>
             {settlement.services.includes('barracks') && <> · Unlocks {FACTIONS[settlement.faction]?.shortName} recruitment!</>}
           </div>
         </div>
+
+        {leaders.length > 0 && (
+          <div className="parchment-inset p-3 text-xs space-y-1">
+            <div className="font-bold text-[#9f2b1c]">{leaders.length > 1 ? 'Bosses' : 'Boss'} in the final stage</div>
+            {leaders.map((b) => (
+              <div key={b.name}>
+                {b.name}
+                {b.healthBars > 1 && <strong> · {b.healthBars} health bars</strong>}
+              </div>
+            ))}
+          </div>
+        )}
 
         {isForeignKingdom(state, settlement.id) && !isAtWarWith(state, st.owner) && (
           <p className="text-xs font-bold text-[#9f2b1c]">

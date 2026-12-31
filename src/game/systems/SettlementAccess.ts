@@ -35,6 +35,23 @@ export function isHostileSettlement(state: GameState, settlementId: string): boo
   return Boolean(owner) && isAtWarWith(state, owner);
 }
 
+/** Walking this close to a settlement takes the hero to its gates. */
+const GATE_DISTANCE = 0.014;
+/** After a visit, the hero must get this far away before the same settlement takes them in again. */
+const LEAVE_DISTANCE = 0.03;
+
+/**
+ * Follows the hero past the settlements. `at` is the one they are already at or have just left,
+ * and `enter` is one they have walked into.
+ */
+export function checkGates(at: string | null, x: number, y: number, walking: boolean): { at: string | null; enter: string | null } {
+  const distance = (s: { x: number; y: number }) => Math.hypot(s.x - x, s.y - y);
+  const still = at && distance(SETTLEMENT_MAP[at]) < LEAVE_DISTANCE ? at : null;
+  const reached = SETTLEMENTS.find((s) => s.id !== still && distance(s) < GATE_DISTANCE);
+  if (!reached) return { at: still, enter: null };
+  return { at: reached.id, enter: walking ? reached.id : null };
+}
+
 export function canEnterFreely(state: GameState, settlementId: string): boolean {
   return !isHostileSettlement(state, settlementId) && getEntryFee(state, settlementId) === 0;
 }

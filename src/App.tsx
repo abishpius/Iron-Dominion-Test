@@ -71,7 +71,7 @@ import { getKingdomAt } from './game/systems/KingdomRegions';
 import type { KingdomId } from './game/audio/music/songs';
 import { getAssaultBosses } from './game/systems/Bosses';
 import { canChangeDifficulty, getDefeatGoldLoss, getEnemyForce, getLivesLeft } from './game/systems/DifficultySystem';
-import { canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
+import { checkGates, canEnterFreely, getEntryFee, isAtWarWith, isHostileSettlement, payEntryFee, recruitAt } from './game/systems/SettlementAccess';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow } from './game/systems/CalendarSystem';
 import { rollTravelEncounter, tickWorldArmies } from './game/systems/WorldEventSystem';
 import { autoSave, getFreeSaveSlots, listSaves, loadGame, SAVE_SLOT_LIMIT, saveLostLife } from './persistence/saveDb';
@@ -114,6 +114,7 @@ function IronAndDominionApp() {
 
   // Settlement whose guards are stopping the hero
   const [gateSettlementId, setGateSettlementId] = useState<string | null>(null);
+  const atGatesRef = useRef<string | null>(null); // the settlement the hero is at or has just left
   const gateRef = useRef<string | null>(null);
   gateRef.current = gateSettlementId;
 
@@ -516,6 +517,7 @@ function IronAndDominionApp() {
 
   // Enter settlement helper
   const enterSettlement = useCallback((sid: string) => {
+    atGatesRef.current = sid;
     if (stateRef.current && !canEnterFreely(stateRef.current, sid)) {
       setGameState((prev) =>
         prev ? { ...prev, travelTargetX: null, travelTargetY: null, travelTargetSettlementId: null, travelEtaSec: 0 } : prev
@@ -608,6 +610,7 @@ function IronAndDominionApp() {
     let last = performance.now();
     let rafId = 0;
     const heldKeys = new Set<string>();
+    let firstTick = true;
 
     const isEditable = (target: EventTarget | null) => {
       if (!(target instanceof HTMLElement)) return false;
@@ -667,6 +670,19 @@ function IronAndDominionApp() {
         const keyMoving = kx !== 0 || ky !== 0;
         const clickMoving = !keyMoving && cur.travelTargetX !== null && cur.travelTargetY !== null;
         const moving = keyMoving || clickMoving;
+
+        // Walking into a settlement leads inside or to its gates. Longer marches only pass by
+        const marchEndsHere = (sid: string) =>
+          clickMoving && !cur.travelTargetSettlementId && checkGates(null, cur.travelTargetX!, cur.travelTargetY!, true).enter === sid;
+        const gates = checkGates(atGatesRef.current, cur.playerX, cur.playerY, moving && !firstTick);
+        firstTick = false;
+        atGatesRef.current = gates.at;
+        if (gates.enter && !mapCoveredRef.current && (keyMoving || marchEndsHere(gates.enter))) {
+          heldKeys.clear();
+          enterSettlement(gates.enter);
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
 
         if (keyMoving) {
           const len = Math.hypot(kx, ky);

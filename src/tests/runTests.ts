@@ -27,7 +27,7 @@ import {
 import { getAssaultBosses, rollEncounterBoss } from '../game/systems/Bosses';
 import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems/SettlementUpgrades';
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
-import { attacksOnContact, canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
+import { attacksOnContact, canEnterFreely, checkGates, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
 import { ARMY_FRAME, CROWN_FRAME, drawArmyIcon, drawCrownIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
 import { getMapViewHeight, getViewRect } from '../game/systems/WorldView';
 import { getKingdomAt } from '../game/systems/KingdomRegions';
@@ -688,6 +688,18 @@ test('Bandits and enemy kingdoms attack on contact, other patrols do not', () =>
   assert.deepEqual([...attackers(state)], ['bandits']);
   const atWar = transferSettlementOwnership(state, 'willowrest', 'player', false);
   assert.deepEqual([...attackers(atWar)].sort(), ['bandits', 'shogunate']);
+});
+
+test('Walking into a settlement enters it once, until the hero has moved away', () => {
+  const { x, y } = SETTLEMENT_MAP.oakford;
+  assert.deepEqual(checkGates(null, x - 0.02, y, true), { at: null, enter: null });
+  assert.deepEqual(checkGates(null, x - 0.013, y, true), { at: 'oakford', enter: 'oakford' });
+  // Not when starting out there, nor while wandering around it after a visit
+  assert.deepEqual(checkGates(null, x, y, false), { at: 'oakford', enter: null });
+  for (const d of [0, 0.013, 0.02, 0.028, 0.01]) assert.deepEqual(checkGates('oakford', x + d, y, true), { at: 'oakford', enter: null });
+  assert.deepEqual(checkGates('oakford', x + 0.031, y, true), { at: null, enter: null });
+  // Another settlement takes the hero in right away
+  assert.equal(checkGates('oakford', SETTLEMENT_MAP.highbrook.x, SETTLEMENT_MAP.highbrook.y, true).enter, 'highbrook');
 });
 
 test('The view follows the hero and stays inside the world', () => {

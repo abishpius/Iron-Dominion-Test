@@ -32,8 +32,8 @@ export const EncounterModal: React.FC<EncounterModalProps> = ({
   const canLeadHires = getUsedCapacity(state.army) + hireLeadership <= getArmyCapacity(state);
 
   return (
-    <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
-      <div className="parchment-panel w-full max-w-md p-6 space-y-4">
+    <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4 short:p-1.5">
+      <div className="parchment-panel w-full max-h-full overflow-y-auto max-w-md p-6 space-y-4">
         <div className="border-b border-[#8c704a] pb-2 flex items-start justify-between gap-3">
           <div>
             <div className="text-xs font-mono text-[#7a5422]">Danger Rating: {encounter.difficulty}★</div>

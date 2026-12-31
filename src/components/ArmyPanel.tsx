@@ -119,7 +119,7 @@ export const ArmyPanel: React.FC<ArmyPanelProps> = ({
                   {z.label}
                 </div>
                 {stacks.length === 0 ? (
-                  <div className="text-[10px] text-[#8a7558] italic pt-2">Drop stack here</div>
+                  <div className="text-[10px] text-[#8a7558] italic pt-2 pointer-coarse:hidden">Drop stack here</div>
                 ) : (
                   stacks.map((s) => {
                     const u = UNITS[s.unitId];

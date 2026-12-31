@@ -120,8 +120,8 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-      <div className="parchment-panel w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 short:p-1.5">
+      <div className="parchment-panel w-full max-w-2xl max-h-[85dvh] flex flex-col overflow-hidden">
         <div className="px-5 py-3 border-b border-[#8c704a] bg-[#e2d1a9] flex items-center justify-between">
           <h3 className="text-xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
             Chronicle Saves

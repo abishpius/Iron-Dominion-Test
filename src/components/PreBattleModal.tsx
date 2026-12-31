@@ -34,8 +34,8 @@ export const PreBattleModal: React.FC<PreBattleModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
-      <div className="parchment-panel w-full max-w-lg p-6 space-y-4">
+    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 short:p-1.5">
+      <div className="parchment-panel w-full max-h-full overflow-y-auto max-w-lg p-6 space-y-4">
         <div className="flex items-start justify-between border-b border-[#8c704a] pb-3">
           <div>
             <div className="text-xs font-mono text-[#9f2b1c]">

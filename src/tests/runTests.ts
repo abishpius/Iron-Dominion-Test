@@ -29,7 +29,7 @@ import { getRecruitPriceMultiplier, getRecruitStartingXp } from '../game/systems
 import { advanceBattleTime, advanceTravelTime, restUntilTomorrow, TRAVEL_SECONDS_PER_DAY } from '../game/systems/CalendarSystem';
 import { attacksOnContact, canEnterFreely, canUseBarracks, isAtWarWith, isHostileSettlement, getEntryFee, getRecruitCostAt, payEntryFee, recruitAt } from '../game/systems/SettlementAccess';
 import { ARMY_FRAME, CROWN_FRAME, drawArmyIcon, drawCrownIcon, drawSettlementIcon, SETTLEMENT_FRAME } from '../game/animations/MapIcons';
-import { getViewRect } from '../game/systems/WorldView';
+import { getMapViewHeight, getViewRect } from '../game/systems/WorldView';
 import { getKingdomAt } from '../game/systems/KingdomRegions';
 import { buildScore, chordToMidi, parseMelody } from '../game/audio/music/score';
 import { SONGS } from '../game/audio/music/songs';
@@ -697,7 +697,11 @@ test('The view follows the hero and stays inside the world', () => {
     const v = getViewRect(s.x, s.y);
     assert.ok(v.x > 0 && v.y > 0 && v.x + v.w < 1 && v.y + v.h < 1);
     assert.ok(s.x > v.x && s.x < v.x + v.w && s.y > v.y && s.y < v.y + v.h, 'the hero is off screen');
+    const phone = getViewRect(s.x, s.y, getMapViewHeight(844, 344));
+    assert.ok(phone.h < v.h && phone.y > 0 && phone.y + phone.h < 1 && s.y > phone.y && s.y < phone.y + phone.h, 'the hero is off a phone screen');
   }
+  assert.equal(getMapViewHeight(1280, 720), 720);
+  assert.equal(getMapViewHeight(0, 0), 720);
 });
 
 test('Players have five save slots, with one held for the auto-save', () => {

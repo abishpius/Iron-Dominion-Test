@@ -1,34 +1,7 @@
 import React from 'react';
-import { getHealthBarColor } from '../game/systems/Bosses';
 import { Pause, Play, RefreshCw, Shield, Swords, Flag } from 'lucide-react';
-import { BattleHudSnapshot } from '../game/scenes/BattleScene';
 import { SKILLS } from '../data/skills';
-import { TacticalCommand } from '../data/types';
-
-interface BattleHUDProps {
-  snap: BattleHudSnapshot;
-  onCastSkill: (slot: number) => void;
-  onUseHpPotion: () => void;
-  onUseEnPotion: () => void;
-  onUseAntidote: () => void;
-  onSwapWeapon: () => void;
-  onToggleMount: () => void;
-  onCommand: (cmd: TacticalCommand) => void;
-  onDeployReserves: () => void;
-  onTogglePause: () => void;
-  onRetreat: () => void;
-}
-
-const COMMANDS: { id: TacticalCommand; label: string }[] = [
-  { id: 'charge', label: 'Charge' },
-  { id: 'hold', label: 'Hold' },
-  { id: 'follow', label: 'Follow' },
-  { id: 'protect_hero', label: 'Protect' },
-  { id: 'cavalry_flank', label: 'Flank' },
-  { id: 'archers_hold', label: 'Volley' },
-];
-
-const cssColor = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
+import { BattleHUDProps, BattleStatus, COMMANDS, HeroVitals, PauseOverlay } from './BattleHudParts';
 
 export const BattleHUD: React.FC<BattleHUDProps> = ({
   snap,
@@ -47,66 +20,10 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
     <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 z-20">
       {/* Top Bar: Battle counters + Champion HP + Pause */}
       <div className="flex items-start justify-between gap-3">
-        {/* Hero vital bars */}
-        <div className="pointer-events-auto timber-panel px-3 py-2 w-60 space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-bold text-[#f5e6c5]" style={{ fontFamily: 'var(--font-display)' }}>
-            <span>Hero</span>
-            <span className="font-mono text-[11px] tabular-nums text-[#f0cb75]">
-              {snap.heroHp} / {snap.heroMaxHp}
-            </span>
-          </div>
-          <div className="h-2.5 bg-[#120c08] border border-[#6e5233] overflow-hidden">
-            <div className="h-full bg-[#b83226] transition-[width] duration-75" style={{ width: `${Math.min(100, (snap.heroHp / snap.heroMaxHp) * 100)}%` }} />
-          </div>
-          <div className="h-2 bg-[#120c08] border border-[#59442b] overflow-hidden">
-            <div className="h-full bg-[#2f6eb5] transition-[width] duration-75" style={{ width: `${Math.min(100, (snap.heroEnergy / snap.heroMaxEnergy) * 100)}%` }} />
-          </div>
-          <div className="h-1.5 bg-[#120c08] border border-[#4a3723] overflow-hidden">
-            <div className="h-full bg-[#c99636] transition-[width] duration-75" style={{ width: `${Math.min(100, (snap.heroStamina / snap.heroMaxStamina) * 100)}%` }} />
-          </div>
-          {snap.buffs.length > 0 && (
-            <div className="flex flex-wrap gap-1 pt-0.5">
-              {snap.buffs.map((b) => (
-                <span key={b.label} className="text-[10px] font-mono px-1 text-[#fff4dc]" style={{ backgroundColor: b.color }}>
-                  {b.label} {b.time}s
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
+        <HeroVitals snap={snap} className="px-3 py-2 w-60 space-y-1.5" />
 
-        {/* Center Army Count & Boss Bar */}
         <div className="flex flex-col items-center gap-1.5">
-          <div className="timber-panel px-4 py-1.5 flex items-center gap-4 text-xs font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-            <span className="text-[#69d682] font-mono tabular-nums">
-              Allies: {snap.alliesAlive}{snap.alliesReserves > 0 ? ` (+${snap.alliesReserves})` : ''}
-            </span>
-            <span className="text-[#f0cb75] whitespace-nowrap">
-              {snap.battleTitle}{snap.stageLabel ? ` · ${snap.stageLabel}` : ''}
-            </span>
-            <span className="text-[#f27166] font-mono tabular-nums">
-              Foes: {snap.enemiesAlive}{snap.enemiesReserves > 0 ? ` (+${snap.enemiesReserves})` : ''}
-            </span>
-          </div>
-
-          {snap.bosses.map((boss) => (
-            <div key={boss.id} className="timber-panel px-3 py-1.5 w-80">
-              <div className="flex justify-between gap-2 text-[11px] font-bold text-[#ffdf7a] mb-1" style={{ fontFamily: 'var(--font-display)' }}>
-                <span className="truncate">{boss.name}</span>
-                <span className="font-mono shrink-0">
-                  {boss.maxHealthBars > 1 && <span className="mr-2">Bar {boss.maxHealthBars - boss.healthBars + 1}/{boss.maxHealthBars}</span>}
-                  {boss.hpPct}%
-                </span>
-              </div>
-              {/* The next health bar shows behind the current one */}
-              <div
-                className="h-2.5 border border-[#9f2b1c] overflow-hidden"
-                style={{ backgroundColor: boss.healthBars > 1 ? cssColor(getHealthBarColor(boss.healthBars - 1)) : '#120c08' }}
-              >
-                <div className="h-full" style={{ width: `${boss.hpPct}%`, backgroundColor: cssColor(getHealthBarColor(boss.healthBars)) }} />
-              </div>
-            </div>
-          ))}
+          <BattleStatus snap={snap} />
         </div>
 
         {/* Right Controls */}
@@ -240,27 +157,7 @@ export const BattleHUD: React.FC<BattleHUDProps> = ({
         </div>
       </div>
 
-      {/* Pause Overlay */}
-      {snap.paused && (
-        <div className="pointer-events-auto absolute inset-0 bg-black/55 flex items-center justify-center">
-          <div className="parchment-panel p-6 text-center space-y-4 w-72">
-            <h3 className="text-2xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-              Battle Paused
-            </h3>
-            <p className="text-xs text-[#5c462e]">
-              Active weapon: {snap.activeWeaponName}
-            </p>
-            <div className="flex flex-col gap-2">
-              <button onClick={onTogglePause} className="btn-gold py-2 text-sm font-bold cursor-pointer">
-                Resume Battle
-              </button>
-              <button onClick={onRetreat} className="btn-crimson py-2 text-sm font-bold cursor-pointer">
-                Retreat
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {snap.paused && <PauseOverlay snap={snap} onTogglePause={onTogglePause} onRetreat={onRetreat} />}
     </div>
   );
 };

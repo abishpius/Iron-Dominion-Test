@@ -15,7 +15,7 @@ import {
 import { animateUnitRig, createLayeredUnitRig, LayeredUnitRig, updateUnitFacing } from '../animations/SpriteRenderer';
 import { computeHeroStats } from '../systems/CharacterSystem';
 import { attacksOnContact, isHostileSettlement } from '../systems/SettlementAccess';
-import { getViewRect, WORLD_ZOOM } from '../systems/WorldView';
+import { getViewRect, MAP_VIEW_H, MAP_VIEW_W, WORLD_ZOOM } from '../systems/WorldView';
 
 export interface WorldMapCallbacks {
   getState: () => GameState;
@@ -26,10 +26,8 @@ export interface WorldMapCallbacks {
   onTouchEnemyArmy: (tokenId: string) => boolean;
 }
 
-const SCREEN_W = 1280;
-const SCREEN_H = 720;
-const MAP_W = SCREEN_W * WORLD_ZOOM;
-const MAP_H = SCREEN_H * WORLD_ZOOM;
+const MAP_W = MAP_VIEW_W * WORLD_ZOOM;
+const MAP_H = MAP_VIEW_H * WORLD_ZOOM;
 const LABEL_COLOR = '#21160d';
 /** Names of settlements that have closed their gates because their kingdom is at war with the hero. */
 const HOSTILE_LABEL_COLOR = '#c4120a';
@@ -253,7 +251,7 @@ export class WorldMapScene extends Phaser.Scene {
   /** Keeps the hero in the middle of the screen, except near the edges of the world. */
   private moveCamera(st: GameState, amount: number): void {
     const cam = this.cameras.main;
-    const view = getViewRect(st.playerX, st.playerY);
+    const view = getViewRect(st.playerX, st.playerY, this.scale.height);
     cam.scrollX += (view.x * MAP_W - cam.scrollX) * amount;
     cam.scrollY += (view.y * MAP_H - cam.scrollY) * amount;
   }

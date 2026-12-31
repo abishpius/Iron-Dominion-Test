@@ -131,9 +131,9 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
   const smithTarget = allSmithItems.find((e) => e.item.id === selectedSmithItem) || allSmithItems[0];
 
   return (
-    <div className="parchment-panel w-full max-w-4xl max-h-[82vh] flex flex-col overflow-hidden pointer-events-auto">
+    <div className="parchment-panel w-full max-w-4xl max-h-[82dvh] short:max-h-full flex flex-col overflow-hidden pointer-events-auto">
       {/* Header */}
-      <div className="px-5 py-3 border-b border-[#8c704a] bg-[#e2d1a9] flex items-center justify-between gap-4">
+      <div className="px-5 py-3 short:py-1.5 short:px-3 border-b border-[#8c704a] bg-[#e2d1a9] flex items-center justify-between gap-4 short:gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={props.onLeaveTown}
@@ -183,7 +183,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
       </div>
 
       {/* Building Tabs */}
-      <div className="flex items-center gap-1 px-4 py-2 bg-[#d9c598] border-b border-[#8c704a] overflow-x-auto">
+      <div className="flex items-center gap-1 px-4 py-2 short:py-1 shrink-0 bg-[#d9c598] border-b border-[#8c704a] overflow-x-auto">
         {settlement.services.map((b) => (
           <button
             key={b}
@@ -274,7 +274,7 @@ export const TownPanel: React.FC<TownPanelProps> = (props) => {
               </div>
               {localQuests.length === 0 ? (
                 <div className="parchment-inset p-3 text-xs text-[#695238]">
-                  No contracts posted at the moment. Click "Seek New Contract" to ask the magistrate for work.
+                  No contracts posted at the moment. Choose "Seek New Contract" to ask the magistrate for work.
                 </div>
               ) : (
                 <div className="space-y-2">

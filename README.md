@@ -42,6 +42,12 @@ Every push to `main` runs the tests, builds the game and publishes it to GitHub 
 | `C` | Use Antidote |
 | `Escape` | Pause battle |
 
+### On Phones and Tablets
+
+Hold the phone sideways. Move with your left thumb, and use the buttons on the right to attack, block, dodge and cast abilities. Shots aim at the nearest enemy. **Orders** commands your army, and tapping the map travels there.
+
+To play in full screen and offline, open the browser menu and choose **Add to Home Screen**.
+
 ## Campaign Time
 
 A day passes after 10 seconds of travel on the world map. Each battle takes half a day, and resting at a tavern skips to the next morning. A new day brings taxes from your settlements and may bring back defeated armies. Resting several times in a row only earns taxes the first time.

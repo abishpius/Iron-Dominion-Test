@@ -19,8 +19,8 @@ export const CityGateModal: React.FC<CityGateModalProps> = ({ state, settlement,
   const affordable = canAfford(state, fee);
 
   return (
-    <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="city-gate-title" className="parchment-panel w-full max-w-md p-6 space-y-4">
+    <div className="fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4 short:p-1.5">
+      <div role="dialog" aria-modal="true" aria-labelledby="city-gate-title" className="parchment-panel w-full max-h-full overflow-y-auto max-w-md p-6 space-y-4">
         <div className="border-b border-[#8c704a] pb-2 flex items-start justify-between gap-3">
           <div>
             <div className="text-xs text-[#7a5422]">

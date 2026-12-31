@@ -69,9 +69,9 @@ export const CharacterCreation: React.FC<CharacterCreationProps> = ({ onBack, on
         referrerPolicy="no-referrer"
         className="absolute inset-0 w-full h-full object-cover opacity-30"
       />
-      <div className="relative z-10 parchment-panel w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden">
+      <div className="relative z-10 parchment-panel w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[#8c704a] bg-[#e3d2ab]">
+        <div className="flex items-center justify-between px-6 py-4 short:py-1.5 border-b border-[#8c704a] bg-[#e3d2ab]">
           <div className="flex items-center gap-4">
             <button onClick={onBack} className="btn-medieval px-3 py-1.5 text-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
               <ArrowLeft className="w-3.5 h-3.5" />

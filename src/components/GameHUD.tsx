@@ -51,7 +51,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
   ];
 
   return (
-    <header className="timber-panel border-t-0 border-l-0 border-r-0 px-3 py-2 flex items-center justify-between gap-3 z-30 shrink-0">
+    <header className="timber-panel border-t-0 border-l-0 border-r-0 px-3 py-2 short:py-1 flex items-center justify-between gap-3 short:gap-2 z-30 shrink-0">
       {/* Left: Hero Summary */}
       <div className="flex items-center gap-3 min-w-0 shrink-0">
         <div
@@ -70,10 +70,10 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <div className="w-20 h-2 bg-[#140e0a] border border-[#6e5233] overflow-hidden" title={`HP ${Math.round(state.hero.hp)}/${stats.maxHp}`}>
               <div className="h-full bg-[#b83226]" style={{ width: `${Math.min(100, (state.hero.hp / stats.maxHp) * 100)}%` }} />
             </div>
-            <div className="w-16 h-2 bg-[#140e0a] border border-[#6e5233] overflow-hidden" title={`EN ${Math.round(state.hero.energy)}/${stats.maxEnergy}`}>
+            <div className="w-16 h-2 short:hidden bg-[#140e0a] border border-[#6e5233] overflow-hidden" title={`EN ${Math.round(state.hero.energy)}/${stats.maxEnergy}`}>
               <div className="h-full bg-[#2f6eb5]" style={{ width: `${Math.min(100, (state.hero.energy / stats.maxEnergy) * 100)}%` }} />
             </div>
-            <div className="w-14 h-1.5 bg-[#140e0a] border border-[#5c452b] overflow-hidden" title={`XP ${state.hero.xp}/${state.hero.xpToNext}`}>
+            <div className="w-14 h-1.5 short:hidden bg-[#140e0a] border border-[#5c452b] overflow-hidden" title={`XP ${state.hero.xp}/${state.hero.xpToNext}`}>
               <div className="h-full bg-[#d4a635]" style={{ width: `${Math.min(100, (state.hero.xp / state.hero.xpToNext) * 100)}%` }} />
             </div>
           </div>
@@ -88,7 +88,9 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             <button
               key={it.id}
               onClick={() => onChangeTab(it.id)}
-              className={`relative px-2.5 py-1.5 text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              aria-label={it.label}
+              title={it.label}
+              className={`relative px-2.5 py-1.5 short:h-[36px] short:min-w-[33px] short:px-1.5 justify-center text-xs font-semibold flex items-center gap-1.5 border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isActive
                   ? 'bg-[#9f2b1c] text-[#fff4dc] border-[#e0b25a]'
                   : 'bg-[#2b2017] text-[#e3d4b8] border-[#59442b] hover:border-[#b88b44] hover:text-[#fff4dc]'
@@ -96,7 +98,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
               style={{ fontFamily: 'var(--font-display)' }}
             >
               {it.icon}
-              <span>{it.label}</span>
+              <span className={isActive ? undefined : 'short:hidden'}>{it.label}</span>
               {it.dot && <span className="text-[#ffd45c] font-bold text-[10px]">*</span>}
             </button>
           );
@@ -112,7 +114,7 @@ export const GameHUD: React.FC<GameHUDProps> = ({
             style={{ fontFamily: 'var(--font-display)' }}
           >
             <Wrench className="w-3.5 h-3.5" />
-            <span>Debug</span>
+            <span className="short:hidden">Debug</span>
           </button>
         )}
       </nav>

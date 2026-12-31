@@ -65,7 +65,7 @@ export const SkillsPanel: React.FC<SkillsPanelProps> = ({
         {/* Hotbar Assignment */}
         <div className="parchment-inset p-3 space-y-2">
           <div className="text-xs font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-            Assigned Combat Slots (Keys 1–6)
+            Assigned Combat Slots<span className="pointer-coarse:hidden"> (Keys 1–6)</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
             {h.activeAbilitySlots.map((skId, idx) => (

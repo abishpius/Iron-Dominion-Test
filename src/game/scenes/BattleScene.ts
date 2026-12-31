@@ -57,6 +57,8 @@ export interface BattleHudSnapshot {
   battleTitle: string;
   stageLabel?: string;
   buffs: { label: string; time: number; color: string }[];
+  canSwapWeapon: boolean;
+  canMount: boolean;
   bosses: { id: string; name: string; hpPct: number; healthBars: number; maxHealthBars: number }[];
 }
 
@@ -82,6 +84,8 @@ export interface BattleLaunchData {
   gameState: GameState;
   config: BattleConfig;
   prefs: GamePreferences;
+  /** Aim shots at the nearest enemy, for players without a mouse. */
+  autoAim?: () => boolean;
   onHudUpdate: (snap: BattleHudSnapshot) => void;
   onFinish: (result: BattleResultPayload) => void;
 }
@@ -149,6 +153,9 @@ export class BattleScene extends Phaser.Scene {
   private cursors?: Phaser.Types.Input.Keyboard.CursorKeys;
   private keys: Record<string, Phaser.Input.Keyboard.Key> = {};
   private pointerDown = false;
+  private touchMove = { x: 0, y: 0 };
+  private touchAttack = false;
+  private touchBlock = false;
 
   constructor(key = 'BattleScene') {
     super({ key });
@@ -187,6 +194,9 @@ export class BattleScene extends Phaser.Scene {
     this.alliesLost = 0;
     this.unitSeq = 1;
     this.pointerDown = false;
+    this.touchMove = { x: 0, y: 0 };
+    this.touchAttack = false;
+    this.touchBlock = false;
   }
 
   preload(): void {
@@ -671,6 +681,35 @@ export class BattleScene extends Phaser.Scene {
     this.emitHudSnapshot();
   }
 
+  /** Direction of the on-screen stick, or 0, 0 when it is let go. */
+  public setTouchMove(x: number, y: number): void {
+    // Nearly vertical movement shouldn't make the hero flip from side to side
+    this.touchMove = { x: Math.abs(x) < 0.2 ? 0 : x, y: Math.abs(y) < 0.2 ? 0 : y };
+  }
+
+  public setTouchAttack(held: boolean): void {
+    this.touchAttack = held;
+  }
+
+  public setTouchBlock(held: boolean): void {
+    this.touchBlock = held;
+  }
+
+  /** Where the hero shoots: at the pointer, or at the nearest enemy when playing by touch. */
+  private getAimPoint(): { x: number; y: number } {
+    if (!this.launchData.autoAim?.()) {
+      const ptr = this.input.activePointer;
+      return { x: ptr.worldX, y: ptr.worldY };
+    }
+    const target = this.grid.findNearest(this.hero.x, this.hero.y, 'enemy', 900);
+    return target ? { x: target.x, y: target.y - 18 } : { x: this.hero.x + (this.hero.facingRight ? 300 : -300), y: this.hero.y - 18 };
+  }
+
+  /** Pauses when the player can't see the battle. Resuming is up to them. */
+  public pause(): void {
+    if (!this.paused) this.togglePause();
+  }
+
   public togglePause(): void {
     if (this.finished) return;
     this.paused = !this.paused;
@@ -890,8 +929,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'rng_piercing_shot': {
-        const ptr = this.input.activePointer;
-        this.fireHeroProjectile(ptr.worldX, ptr.worldY, 1.55 + rank * 0.3, 4, 0.4 + rank * 0.1, 0);
+        const aim = this.getAimPoint();
+        this.fireHeroProjectile(aim.x, aim.y, 1.55 + rank * 0.3, 4, 0.4 + rank * 0.1, 0);
         break;
       }
       case 'rng_rapid_fire':
@@ -899,9 +938,9 @@ export class BattleScene extends Phaser.Scene {
         this.spawnRingEffect(this.hero.x, this.hero.y, 50, 0x52c468);
         break;
       case 'rng_volley': {
-        const ptr = this.input.activePointer;
+        const aim = this.getAimPoint();
         const arrows = Math.min(7, 3 + rank);
-        const baseAngle = Math.atan2(ptr.worldY - (this.hero.y - 18), ptr.worldX - this.hero.x);
+        const baseAngle = Math.atan2(aim.y - (this.hero.y - 18), aim.x - this.hero.x);
         for (let i = 0; i < arrows; i++) {
           const off = ((i - (arrows - 1) / 2) * 0.12);
           this.fireHeroProjectile(
@@ -916,8 +955,8 @@ export class BattleScene extends Phaser.Scene {
         break;
       }
       case 'rng_crippling_shot': {
-        const ptr = this.input.activePointer;
-        this.fireHeroProjectile(ptr.worldX, ptr.worldY, 1.3 + rank * 0.25, 2, 0.2, 4 + rank * 0.6);
+        const aim = this.getAimPoint();
+        this.fireHeroProjectile(aim.x, aim.y, 1.3 + rank * 0.25, 2, 0.2, 4 + rank * 0.6);
         break;
       }
       case 'rng_arrow_storm': {
@@ -1391,9 +1430,13 @@ export class BattleScene extends Phaser.Scene {
     if (this.keys[kb.moveRight]?.isDown || this.keys['KeyD']?.isDown || this.cursors?.right?.isDown) mx += 1;
     if (this.keys[kb.moveUp]?.isDown || this.keys['KeyW']?.isDown || this.cursors?.up?.isDown) my -= 1;
     if (this.keys[kb.moveDown]?.isDown || this.keys['KeyS']?.isDown || this.cursors?.down?.isDown) my += 1;
+    if (mx === 0 && my === 0) {
+      mx = this.touchMove.x;
+      my = this.touchMove.y;
+    }
     this.moveDirX = mx;
     this.moveDirY = my;
-    this.blocking = Boolean(this.keys[kb.block]?.isDown || this.keys['KeyQ']?.isDown);
+    this.blocking = Boolean(this.keys[kb.block]?.isDown || this.keys['KeyQ']?.isDown || this.touchBlock);
 
     if (this.dodgeTimer > 0) {
       h.x += this.dodgeVx * dt;
@@ -1426,6 +1469,10 @@ export class BattleScene extends Phaser.Scene {
     if (this.keys[kb.attack]?.isDown || this.keys['Space']?.isDown || this.pointerDown) {
       const ptr = this.input.activePointer;
       this.heroAttack(this.pointerDown ? ptr.worldX : undefined, this.pointerDown ? ptr.worldY : undefined);
+    } else if (this.touchAttack) {
+      const aim = this.getAimPoint();
+      if (!isMoving && Math.abs(aim.x - h.x) > 4) h.facingRight = aim.x > h.x;
+      this.heroAttack(aim.x, aim.y);
     }
 
     // Visual sync
@@ -1694,6 +1741,8 @@ export class BattleScene extends Phaser.Scene {
           ? `Stage ${this.launchData.config.stageIndex} / ${this.launchData.config.totalStages}`
           : undefined,
       buffs,
+      canSwapWeapon: Boolean(h.equipment.secondaryWeapon),
+      canMount: Boolean(h.equipment.mount),
       bosses: this.units
         .filter((u) => u.isChampion && !u.dead)
         .map((u) => ({

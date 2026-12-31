@@ -1,4 +1,6 @@
 import React from 'react';
+import { FullScreen } from './FullScreen';
+import { useTouch } from './useTouch';
 import { WorldMapButton } from './WorldMapButton';
 import { DifficultyMode, GamePreferences, GameState, WorldActivityMode } from '../data/types';
 import { canChangeDifficulty, describeDifficulty, DIFFICULTY_LABELS } from '../game/systems/DifficultySystem';
@@ -14,6 +16,28 @@ interface SettingsPanelProps {
   onReturnToTitle: () => void;
 }
 
+const KEYBOARD_CONTROLS = [
+  ['WASD / Arrows', 'Move'],
+  ['Space / Click', 'Attack'],
+  ['Shift', 'Swap Weapon'],
+  ['Q (Hold)', 'Block'],
+  ['E', 'Dodge Roll'],
+  ['R', 'Mount / Dismount'],
+  ['1–6', 'Abilities'],
+  ['Z / X', 'HP / EN Potion'],
+  ['Escape', 'Pause Battle'],
+];
+
+const TOUCH_CONTROLS = [
+  ['Left thumb', 'Move'],
+  ['Attack', 'Hold to keep attacking'],
+  ['Block', 'Hold to block'],
+  ['Dodge', 'Tap to dodge'],
+  ['Shots', 'Aim at the nearest enemy'],
+  ['Tap an enemy', 'Attack in that direction'],
+  ['Orders', 'Command your army'],
+];
+
 export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   state,
   prefs,
@@ -23,6 +47,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onSetWorldMode,
   onReturnToTitle,
 }) => {
+  const touch = useTouch();
   return (
     <div className="w-full h-full overflow-y-auto p-5 bg-[#201812]">
       <div className="parchment-panel max-w-4xl mx-auto p-6 space-y-6">
@@ -155,16 +180,11 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
         {/* Keybindings */}
         <div className="parchment-inset p-4 space-y-2 text-xs">
           <h3 className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>Combat Controls</h3>
+          <FullScreen />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
-            <div><strong>WASD / Arrows:</strong> Move</div>
-            <div><strong>Space / Click:</strong> Attack</div>
-            <div><strong>Shift:</strong> Swap Weapon</div>
-            <div><strong>Q (Hold):</strong> Block</div>
-            <div><strong>E:</strong> Dodge Roll</div>
-            <div><strong>R:</strong> Mount / Dismount</div>
-            <div><strong>1–6:</strong> Abilities</div>
-            <div><strong>Z / X:</strong> HP / EN Potion</div>
-            <div><strong>Escape:</strong> Pause Battle</div>
+            {(touch ? TOUCH_CONTROLS : KEYBOARD_CONTROLS).map(([input, action]) => (
+              <div key={input}><strong>{input}:</strong> {action}</div>
+            ))}
           </div>
         </div>
       </div>

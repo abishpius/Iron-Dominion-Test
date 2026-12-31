@@ -25,8 +25,8 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   const fDef = FACTIONS[state.hero.faction];
 
   return (
-    <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-      <div className="parchment-panel w-full max-w-xl p-6 space-y-5 border-2 border-[#c99636]">
+    <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4 short:p-1.5">
+      <div className="parchment-panel w-full max-h-full overflow-y-auto max-w-xl p-6 space-y-5 border-2 border-[#c99636]">
         <div className="text-center space-y-2 border-b border-[#8c704a] pb-4">
           <div className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-[#9b26b6] border-2 border-[#f5c84c] mx-auto">
             <Crown className="w-6 h-6 text-[#f5c84c]" />

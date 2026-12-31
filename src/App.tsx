@@ -99,7 +99,11 @@ import { EncounterModal } from './components/EncounterModal';
 import { PreBattleModal } from './components/PreBattleModal';
 import { VictoryModal } from './components/VictoryModal';
 import { WorldOverview } from './components/WorldOverview';
-import { ENTER_DISTANCE, RIDE_SPEED, WALK_SPEED } from './game/systems/WorldView';
+import { ENTER_DISTANCE, RIDE_SPEED, WALK_SPEED, getMapViewHeight, MAP_VIEW_H } from './game/systems/WorldView';
+import { BattleHUDProps } from './components/BattleHudParts';
+import { TouchBattleHUD } from './components/TouchBattleHUD';
+import { RotatePrompt } from './components/RotatePrompt';
+import { isTouch, UPRIGHT_PHONE, useMediaQuery, useTouch } from './components/useTouch';
 
 function IronAndDominionApp() {
   const [screen, setScreen] = useState<ScreenMode>('TITLE');
@@ -127,12 +131,16 @@ function IronAndDominionApp() {
   const [victoryDismissed, setVictoryDismissed] = useState(false);
 
   // A dialog is open over the world map, so armies must wait
+  const uprightRef = useRef(false);
   const mapCoveredRef = useRef(false);
   mapCoveredRef.current =
     showSaveModal ||
+    uprightRef.current ||
     Boolean(gateSettlementId || preBattleSettlementId) ||
     Boolean(gameState && !victoryDismissed && isWorldConquered(gameState));
 
+  const [mapViewHeight, setMapViewHeight] = useState(MAP_VIEW_H);
+  const touch = useTouch();
   const phaserHostRef = useRef<HTMLDivElement | null>(null);
   const phaserGameRef = useRef<Phaser.Game | null>(null);
   const activeSceneRef = useRef<BattleScene | null>(null);
@@ -434,7 +442,7 @@ function IronAndDominionApp() {
       type: Phaser.AUTO,
       parent: phaserHostRef.current,
       width: 1280,
-      height: 720,
+      height: activeTab === 'world' ? getMapViewHeight(phaserHostRef.current.clientWidth, phaserHostRef.current.clientHeight) : 720,
       backgroundColor: '#18120e',
       scale: {
         mode: Phaser.Scale.FIT,
@@ -494,6 +502,7 @@ function IronAndDominionApp() {
         gameState,
         config: activeBattleConfig,
         prefs,
+        autoAim: isTouch,
         onHudUpdate: (snap: BattleHudSnapshot) => setBattleHud(snap),
         onFinish: (res: BattleResultPayload) => handleBattleFinish(activeBattleConfig, res),
       });
@@ -567,6 +576,32 @@ function IronAndDominionApp() {
     );
   }, []);
 
+  // The map fills the window, whatever its shape
+  useEffect(() => {
+    const host = phaserHostRef.current;
+    if (!host || screen !== 'GAME' || activeTab !== 'world') return;
+    const observer = new ResizeObserver(() => {
+      const height = getMapViewHeight(host.clientWidth, host.clientHeight);
+      setMapViewHeight(height);
+      const game = phaserGameRef.current;
+      if (game?.scale && game.scale.height !== height) game.scale.setGameSize(1280, height);
+    });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [screen, activeTab]);
+
+  // Battles wait while the app is in the background or the phone is held upright
+  const upright = useMediaQuery(UPRIGHT_PHONE);
+  uprightRef.current = upright;
+  useEffect(() => {
+    if (upright) activeSceneRef.current?.pause?.();
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden' && isTouch()) activeSceneRef.current?.pause?.();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
+  }, [upright]);
+
   // World map real-time travel (WASD/Arrows + click-to-move) & living-world tick
   useEffect(() => {
     if (screen !== 'GAME' || activeTab !== 'world') return;
@@ -619,7 +654,7 @@ function IronAndDominionApp() {
       last = now;
       const cur = stateRef.current;
 
-      if (cur && !cur.activeEncounter && !gateRef.current) {
+      if (cur && !cur.activeEncounter && !gateRef.current && !uprightRef.current) {
         const travelSpeed = cur.hero.isMounted && cur.hero.equipment.mount ? RIDE_SPEED : WALK_SPEED;
 
         let kx = 0;
@@ -746,7 +781,7 @@ function IronAndDominionApp() {
     autoSave(fresh).then(() => setHasSaves(true)).catch(() => {});
     SoundEngine.unlock();
     SoundEngine.playVictory();
-    showToast(`Welcome, ${fresh.hero.name}! Click a settlement to explore or fight.`);
+    showToast(`Welcome, ${fresh.hero.name}! Choose a settlement to explore or fight.`);
   };
 
   // Continue latest save
@@ -889,7 +924,8 @@ function IronAndDominionApp() {
 
   return (
     <GameErrorBoundary>
-      <div className="w-screen h-screen overflow-hidden bg-[#18120e] flex flex-col relative">
+      <div className="w-screen h-dvh overflow-hidden bg-[#18120e] flex flex-col relative safe-sides">
+        {upright && <RotatePrompt />}
         {screen === 'TITLE' && (
           <TitleScreen
             hasSaves={hasSaves}
@@ -926,13 +962,13 @@ function IronAndDominionApp() {
 
               {/* World Map Subtle Floating Controls */}
               {activeTab === 'world' && (
-                <WorldOverview state={gameState} onSelectSettlement={selectSettlement} onSelectPlace={travelToPlace} />
+                <WorldOverview state={gameState} viewHeight={mapViewHeight} onSelectSettlement={selectSettlement} onSelectPlace={travelToPlace} />
               )}
               {activeTab === 'world' && nearest && (
-                <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex flex-wrap items-end justify-between gap-2 z-20">
+                <div className="pointer-events-none absolute bottom-3 left-3 right-3 short:bottom-2 short:left-2 short:right-2 flex flex-wrap items-end justify-between gap-2 z-20">
                   <div className="pointer-events-auto timber-panel px-4 py-2 text-xs flex items-center gap-3">
                     <span className="text-[#f0cb75] font-bold" style={{ fontFamily: 'var(--font-display)' }}>
-                      WASD or click to travel · M opens the map
+                      {touch ? 'Tap the map to travel' : 'WASD or click to travel · M opens the map'}
                     </span>
                     {gameState.travelTargetX !== null && (
                       <span className="font-mono text-[#e8dcc2]">
@@ -950,7 +986,7 @@ function IronAndDominionApp() {
 
               {/* Town Interactive Panel Overlay */}
               {activeTab === 'town' && currentSettlement && !gateSettlement && (
-                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 bg-black/30 z-20">
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4 short:p-1 bg-black/30 z-20">
                   <TownPanel
                     state={gameState}
                     settlement={currentSettlement}
@@ -1217,19 +1253,32 @@ function IronAndDominionApp() {
 
               {/* Battle Real-Time HUD */}
               {activeTab === 'battle' && battleHud && (
-                <BattleHUD
-                  snap={battleHud}
-                  onCastSkill={(slot) => activeSceneRef.current?.castAbilitySlot(slot)}
-                  onUseHpPotion={() => activeSceneRef.current?.useHealthPotion()}
-                  onUseEnPotion={() => activeSceneRef.current?.useEnergyPotion()}
-                  onUseAntidote={() => activeSceneRef.current?.useAntidote()}
-                  onSwapWeapon={() => activeSceneRef.current?.switchWeapon()}
-                  onToggleMount={() => activeSceneRef.current?.toggleMount()}
-                  onCommand={(cmd: TacticalCommand) => activeSceneRef.current?.setCommand(cmd)}
-                  onDeployReserves={() => activeSceneRef.current?.deployReserves()}
-                  onTogglePause={() => activeSceneRef.current?.togglePause()}
-                  onRetreat={() => activeSceneRef.current?.retreat()}
-                />
+                (() => {
+                  const hudProps: BattleHUDProps = {
+                    snap: battleHud,
+                    onCastSkill: (slot) => activeSceneRef.current?.castAbilitySlot(slot),
+                    onUseHpPotion: () => activeSceneRef.current?.useHealthPotion(),
+                    onUseEnPotion: () => activeSceneRef.current?.useEnergyPotion(),
+                    onUseAntidote: () => activeSceneRef.current?.useAntidote(),
+                    onSwapWeapon: () => activeSceneRef.current?.switchWeapon(),
+                    onToggleMount: () => activeSceneRef.current?.toggleMount(),
+                    onCommand: (cmd: TacticalCommand) => activeSceneRef.current?.setCommand(cmd),
+                    onDeployReserves: () => activeSceneRef.current?.deployReserves(),
+                    onTogglePause: () => activeSceneRef.current?.togglePause(),
+                    onRetreat: () => activeSceneRef.current?.retreat(),
+                  };
+                  return touch ? (
+                    <TouchBattleHUD
+                      {...hudProps}
+                      onMove={(x, y) => activeSceneRef.current?.setTouchMove(x, y)}
+                      onAttack={(held) => activeSceneRef.current?.setTouchAttack(held)}
+                      onBlock={(held) => activeSceneRef.current?.setTouchBlock(held)}
+                      onDodge={() => activeSceneRef.current?.performDodge()}
+                    />
+                  ) : (
+                    <BattleHUD {...hudProps} />
+                  );
+                })()
               )}
 
               {/* RPG Management Tabs */}
@@ -1570,7 +1619,7 @@ function IronAndDominionApp() {
 
             {/* Toast Notification */}
             {toast && (
-              <div className="pointer-events-none fixed top-16 left-1/2 -translate-x-1/2 z-50 timber-panel px-5 py-2 text-xs font-bold text-[#ffdf7a]">
+              <div className="pointer-events-none fixed top-16 short:top-auto short:bottom-14 left-1/2 -translate-x-1/2 z-50 timber-panel px-5 py-2 text-xs font-bold text-[#ffdf7a]">
                 {toast}
               </div>
             )}

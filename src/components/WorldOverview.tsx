@@ -11,6 +11,7 @@ import { getViewRect } from '../game/systems/WorldView';
 
 interface WorldOverviewProps {
   state: GameState;
+  viewHeight: number;
   onSelectSettlement: (id: string) => void;
   onSelectPlace: (x: number, y: number) => void;
 }
@@ -59,7 +60,7 @@ const Settlements = memo<{ settlements: Record<string, SettlementState>; questId
               className={`absolute pointer-events-none -translate-x-1/2 whitespace-nowrap leading-none ${
                 hostileIds.split(',').includes(s.id) ? 'text-[#c4120a] font-bold' : 'text-[#21160d]'
               } ${
-                s.tier === 'capital' ? 'text-xs font-bold' : 'text-[10px] hidden md:block'
+                s.tier === 'capital' ? 'text-xs font-bold' : 'text-[10px] hidden md:block short:hidden'
               }`}
               style={{
                 left: percent(s.x),
@@ -78,10 +79,10 @@ const Settlements = memo<{ settlements: Record<string, SettlementState>; questId
 );
 
 /** A small live map of the whole world that opens into a full window. */
-export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, onSelectSettlement, onSelectPlace }) => {
+export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, viewHeight, onSelectSettlement, onSelectPlace }) => {
   const [open, setOpen] = useState(false);
   const { playerX: x, playerY: y } = state;
-  const view = getViewRect(x, y);
+  const view = getViewRect(x, y, viewHeight);
 
   const selectSettlement = useCallback(
     (id: string) => {
@@ -120,7 +121,7 @@ export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, onSelectSet
       <button
         onClick={() => setOpen(true)}
         aria-label="Open the world map window"
-        className="pointer-events-auto absolute top-3 right-3 z-20 w-36 sm:w-56 border-2 border-[#8c704a] bg-[#f3e6c8] shadow-lg cursor-pointer hover:border-[#f5c84c]"
+        className="pointer-events-auto absolute top-3 right-3 z-20 w-36 sm:w-56 short:w-32 short:top-2 short:right-2 border-2 border-[#8c704a] bg-[#f3e6c8] shadow-lg cursor-pointer hover:border-[#f5c84c]"
       >
         <div className="relative aspect-video overflow-hidden">
           <Terrain />
@@ -139,7 +140,7 @@ export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, onSelectSet
         </div>
         <div className="flex items-center justify-center gap-1.5 py-1 text-[11px] font-bold bg-[#2e2217] text-[#f0cb75]" style={{ fontFamily: 'var(--font-display)' }}>
           <MapIcon className="w-3 h-3" />
-          Map (M)
+          Map<span className="pointer-coarse:hidden">(M)</span>
         </div>
       </button>
     );
@@ -153,20 +154,20 @@ export const WorldOverview: React.FC<WorldOverviewProps> = ({ state, onSelectSet
 
   return (
     <div
-      className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center p-3 bg-black/60"
+      className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center p-3 short:p-1 bg-black/60"
       onClick={() => setOpen(false)}
     >
       <div
         role="dialog"
         aria-label="World map"
         className="border-2 border-[#8c704a] shadow-2xl"
-        style={{ width: 'min(100%, calc((100vh - 150px) * 16 / 9))' }}
+        style={{ width: 'min(100%, calc((100dvh - var(--map-window-chrome)) * 16 / 9))' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 px-3 py-2 bg-[#2e2217] text-[#f5e6c5]">
+        <div className="flex items-center justify-between gap-3 px-3 py-2 short:py-0.5 bg-[#2e2217] text-[#f5e6c5]">
           <div className="text-sm font-bold" style={{ fontFamily: 'var(--font-display)' }}>
             The Known World
-            <span className="ml-3 text-xs font-normal opacity-80 hidden sm:inline">Click anywhere to travel there</span>
+            <span className="ml-3 text-xs font-normal opacity-80 hidden sm:inline">Choose anywhere to travel there</span>
           </div>
           <button onClick={() => setOpen(false)} aria-label="Close map" className="btn-medieval p-1.5 cursor-pointer">
             <X className="w-4 h-4" />

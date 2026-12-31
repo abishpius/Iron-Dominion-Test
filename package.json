@@ -11,6 +11,9 @@
     "test": "node --import tsx src/tests/runTests.ts"
   },
   "dependencies": {
+    "@fontsource-variable/cinzel": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
+    "@fontsource-variable/lora": "^6.0.2",
     "lucide-react": "^0.546.0",
     "phaser": "^4.3.0",
     "react": "^19.0.1",

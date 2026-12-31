@@ -16,8 +16,8 @@ export const BattleResultsModal: React.FC<BattleResultsModalProps> = ({
   onContinueSiege,
 }) => {
   return (
-    <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
-      <div className="parchment-panel w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4 short:p-1.5">
+      <div className="parchment-panel w-full max-w-xl max-h-[88dvh] flex flex-col overflow-hidden">
         <div
           className={`px-6 py-4 border-b border-[#8c704a] flex items-center gap-3 ${
             summary.victory ? 'bg-[#d8c18b]' : 'bg-[#ccb0a4]'

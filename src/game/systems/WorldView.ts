@@ -14,13 +14,22 @@ export const ENTER_DISTANCE = 0.02;
 
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
+/** The map screen is always this wide. Its height follows the shape of the window. */
+export const MAP_VIEW_W = 1280;
+export const MAP_VIEW_H = 720;
+
+export function getMapViewHeight(width: number, height: number): number {
+  return width > 0 && height > 0 ? Math.round(clamp((MAP_VIEW_W * height) / width, 360, MAP_VIEW_H)) : MAP_VIEW_H;
+}
+
 /** The part of the world on screen, in map coordinates, with the hero as close to its center as the edges allow. */
-export function getViewRect(x: number, y: number): { x: number; y: number; w: number; h: number } {
+export function getViewRect(x: number, y: number, viewHeight = MAP_VIEW_H): { x: number; y: number; w: number; h: number } {
   const size = 1 / WORLD_ZOOM;
+  const h = (size * viewHeight) / MAP_VIEW_H;
   return {
     x: clamp(x - size / 2, EDGE_X, 1 - EDGE_X - size),
-    y: clamp(y - size / 2, EDGE_Y, 1 - EDGE_Y - size),
+    y: clamp(y - h / 2, EDGE_Y, 1 - EDGE_Y - h),
     w: size,
-    h: size,
+    h,
   };
 }

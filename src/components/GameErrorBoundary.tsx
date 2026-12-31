@@ -15,7 +15,7 @@ export class GameErrorBoundary extends React.Component<{ children: React.ReactNo
   render() {
     if (this.state.hasError) {
       return (
-        <div className="w-screen h-screen flex items-center justify-center bg-[#18120e] p-6">
+        <div className="w-screen h-dvh flex items-center justify-center bg-[#18120e] p-6">
           <div className="parchment-panel max-w-md w-full p-6 text-center space-y-4">
             <h2 className="text-xl font-bold" style={{ fontFamily: 'var(--font-display)' }}>
               The Realm Encountered an Error

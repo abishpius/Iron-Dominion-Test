@@ -1,6 +1,6 @@
 import React from 'react';
 import { Maximize, Minimize } from 'lucide-react';
-import { useMediaQuery, useTouch } from './useTouch';
+import { IS_EMBEDDED, useMediaQuery, useTouch } from './useTouch';
 
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
 
@@ -31,6 +31,7 @@ export const FullScreen: React.FC = () => {
       </button>
     );
   }
+  if (IS_EMBEDDED) return null; // the home screen icon would open the other site
   return (
     <p className="text-xs leading-snug max-w-md">
       For full screen, tap Share, then "Add to Home Screen". Do this before starting a campaign, because saves don't move to the new icon.

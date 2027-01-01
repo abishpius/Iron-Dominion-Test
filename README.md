@@ -1,6 +1,6 @@
 # Iron & Dominion
 
-**[Play the game in your browser](https://abishpius.github.io/Iron-Dominion-Test/)** · **[Support the game on Ko-fi](https://ko-fi.com/abishpius)**
+**[Play the game in your browser](https://abishpius.github.io/Iron-Dominion-Test/)** · **[Game guide](Game_Guide.md)** · **[Support the game on Ko-fi](https://ko-fi.com/abishpius)**
 
 An open-world medieval action RPG and army conquest game inspired by classic Flash strategy RPGs, built with **React**, **TypeScript**, **Phaser 4**, **Vite**, **IndexedDB**, and synthesized local **Web Audio**.
 

@@ -37,5 +37,8 @@ export function useMediaQuery(query: string): boolean {
   );
 }
 
+/** Whether another site, such as itch.io, is showing the game inside its own page. */
+export const IS_EMBEDDED = window.self !== window.top;
+
 /** A phone held upright, where the game has too little room. */
 export const UPRIGHT_PHONE = '(orientation: portrait) and (max-width: 600px) and (pointer: coarse)';

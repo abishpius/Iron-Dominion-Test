@@ -181,6 +181,10 @@ function IronAndDominionApp() {
   // Destroy Phaser helper
   const destroyPhaser = useCallback(() => {
     if (phaserGameRef.current) {
+      // Phaser would look for its listeners on the outer page, which is off limits on sites like itch.io
+      const { mouse, touch } = phaserGameRef.current.input;
+      if (mouse) Object.assign(mouse, { isTop: false });
+      if (touch) Object.assign(touch, { isTop: false });
       phaserGameRef.current.destroy(true);
       phaserGameRef.current = null;
       activeSceneRef.current = null;
